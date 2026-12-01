@@ -6,6 +6,7 @@ defaults:
   - /default_pretrain@
   - /hardware/1gpu40cpu@hardware
   - /model/resenc_unet_b@model
+  - /projects/DF/preterm_rct_normalization@
   - _self_
 
 task: PT400_DeepFetalV1

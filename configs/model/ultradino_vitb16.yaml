@@ -16,6 +16,8 @@ _cls_net:
   qkv_bias: True
   layer_scale_init: 1e-5
   num_register_tokens: 4
+  # The pretraining's model._pretrain_net.cls_pos_embed
+  cls_pos_embed: False
   drop_path_rate: 0.0
   dropout_rate: 0.0
 

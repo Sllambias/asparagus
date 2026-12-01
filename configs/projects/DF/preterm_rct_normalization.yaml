@@ -1,0 +1,10 @@
+# @package _global_
+# The PRETERM_RCT mean and std that Dinus normalizes its preterm pretraining with (dinov2/data/transforms.py).
+# The DF pretraining and finetuning configs list it in their defaults right before _self_, so both stages see the same input.
+transforms:
+  _cpu_tr_transforms:
+    normalize_mean: [0.1800667561]
+    normalize_std: [0.2184699945]
+  _cpu_val_transforms:
+    normalize_mean: [0.1800667561]
+    normalize_std: [0.2184699945]

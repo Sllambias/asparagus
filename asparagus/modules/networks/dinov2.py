@@ -36,6 +36,7 @@ def masked_vit(
     layer_scale_init: Optional[float] = None,
     drop_path_rate: float = 0.0,
     num_register_tokens: int = 0,
+    cls_pos_embed: bool = False,
 ) -> MaskedVisionTransformer:
     """The DINOv2 backbone: a MONAI ViT in a MaskedVisionTransformer. The arguments are those of DINOv2."""
     vit = ViT(
@@ -56,6 +57,7 @@ def masked_vit(
         layer_scale_init=layer_scale_init,
         drop_path_rate=drop_path_rate,
         num_register_tokens=num_register_tokens,
+        cls_pos_embed=cls_pos_embed,
     )
 
 
@@ -80,11 +82,12 @@ class DINOv2(nn.Module):
         layer_scale_init: Optional[float] = None,
         drop_path_rate: float = 0.0,
         num_register_tokens: int = 0,
+        cls_pos_embed: bool = False,
     ):
         """
         Initialize DINOv2_3D model.
-        Args: see model config for details. Official DINOv2 uses qkv_bias=True, layer_scale_init=1e-5 and
-            drop_path_rate=0.3. Drop path is only applied to the student, as official.
+        Args: see model config for details. Official DINOv2 uses qkv_bias=True, layer_scale_init=1e-5,
+            drop_path_rate=0.3 and cls_pos_embed=True. Drop path is only applied to the student, as official.
         """
         super().__init__()
         self.projection_dim = projection_dim
@@ -103,6 +106,7 @@ class DINOv2(nn.Module):
             qkv_bias=qkv_bias,
             layer_scale_init=layer_scale_init,
             num_register_tokens=num_register_tokens,
+            cls_pos_embed=cls_pos_embed,
         )
 
         self.student_backbone = backbone(drop_path_rate=drop_path_rate)
@@ -247,6 +251,7 @@ class DINOv2CLSREG(nn.Module):
         layer_scale_init: Optional[float] = None,
         drop_path_rate: float = 0.0,
         num_register_tokens: int = 0,
+        cls_pos_embed: bool = False,
         dropout_rate: float = 0.0,
     ):
         """
@@ -267,6 +272,7 @@ class DINOv2CLSREG(nn.Module):
             layer_scale_init=layer_scale_init,
             drop_path_rate=drop_path_rate,
             num_register_tokens=num_register_tokens,
+            cls_pos_embed=cls_pos_embed,
         )
         # The mask token is only used in pretraining. Frozen, DDP does not wait for its gradient
         self.teacher_backbone.mask_token.requires_grad = False

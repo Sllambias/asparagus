@@ -144,18 +144,19 @@ def test_oversampling_needs_the_random_datasampler(labelled_pngs):
 
 def test_dinov2_clsreg_loads_the_pretrained_teacher(tiny_vit):
     torch.manual_seed(0)
-    pretrained = DINOv2(num_register_tokens=2, layer_scale_init=1e-5, projection_dim=64, **tiny_vit)
+    pretrained = DINOv2(num_register_tokens=2, layer_scale_init=1e-5, cls_pos_embed=True, projection_dim=64, **tiny_vit)
     with torch.no_grad():
         for param in pretrained.teacher_backbone.parameters():
             param.add_(1.0)
     weights = DINOv2Module(model=pretrained).state_dict()
 
-    model = DINOv2CLSREG(output_channels=2, num_register_tokens=2, layer_scale_init=1e-5, **tiny_vit)
+    model = DINOv2CLSREG(output_channels=2, num_register_tokens=2, layer_scale_init=1e-5, cls_pos_embed=True, **tiny_vit)
     module = ClassificationModule(model=model, weights=weights)
 
     for name, param in module.state_dict().items():
         if name.startswith("model.teacher_backbone."):
             assert torch.equal(param, weights[name]), name
+    assert torch.equal(model.teacher_backbone.cls_pos_embed, pretrained.teacher_backbone.cls_pos_embed)
     assert not model.teacher_backbone.mask_token.requires_grad
 
 
@@ -175,7 +176,7 @@ def test_finetune_and_test(labelled_pngs, tiny_vit, make_trainer, tmp_path):
 
 
 def test_layer_decay_groups_the_vit_by_depth(tiny_vit):
-    model = DINOv2CLSREG(output_channels=2, num_register_tokens=2, layer_scale_init=1e-5, **tiny_vit)
+    model = DINOv2CLSREG(output_channels=2, num_register_tokens=2, layer_scale_init=1e-5, cls_pos_embed=True, **tiny_vit)
     module = ClassificationModule(model=model, compile_mode="default")
     groups = vit_layer_decay_param_groups(module.named_parameters(), learning_rate=1.0, layer_decay=0.5)
 
@@ -190,6 +191,7 @@ def test_layer_decay_groups_the_vit_by_depth(tiny_vit):
     assert group_names[id(backbone.vit.patch_embedding.patch_embeddings.weight)] == "encoder_layer_0"
     assert group_names[id(backbone.vit.patch_embedding.position_embeddings)] == "encoder_layer_0"
     assert group_names[id(backbone.vit.cls_token)] == "encoder_layer_0"
+    assert group_names[id(backbone.cls_pos_embed)] == "encoder_layer_0"
     assert group_names[id(backbone.register_tokens)] == "encoder_layer_0"
     assert group_names[id(backbone.vit.blocks[0].attn.qkv.weight)] == "encoder_layer_1"
     assert group_names[id(backbone.vit.blocks[1].ls2.gamma)] == "encoder_layer_2"

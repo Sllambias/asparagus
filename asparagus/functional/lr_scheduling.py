@@ -68,7 +68,7 @@ def vit_layer_decay_param_groups(named_parameters, learning_rate: float, layer_d
             block_params.setdefault(int(block.group(1)), []).append(param)
         elif ".vit.norm." in name:
             norm_params.append(param)
-        elif "patch_embedding" in name or "cls_token" in name or "register_tokens" in name:
+        elif "patch_embedding" in name or "cls_token" in name or "cls_pos_embed" in name or "register_tokens" in name:
             embedding_params.append(param)
         else:
             raise ValueError(f"{name} is in neither a ViT layer nor the decoder")

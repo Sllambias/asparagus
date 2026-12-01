@@ -6,6 +6,7 @@ defaults:
   - /default_finetune_cls@
   - /hardware/1gpu40cpu@hardware
   - /model/ultradino_vitb16@model
+  - /projects/DF/preterm_rct_normalization@
   - _self_
 
 task: CLS400_Preterm_P1_img_v7
