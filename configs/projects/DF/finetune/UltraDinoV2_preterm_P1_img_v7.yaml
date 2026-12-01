@@ -18,7 +18,7 @@ data:
   # Training draws class c in proportion to class_factors[c] * (images of class c) ** (1 - class_balance).
   # class_balance: 1 draws term and preterm equally often, and class_factors: [1, 3] draws preterm 3 times as often.
   class_factors:
-  class_balance: 0
+  class_balance: 1
 
 lightning:
   data_module: TableClsRegDataModule
@@ -34,6 +34,7 @@ lightning:
     layer_decay: 0.65
 
 model:
+  finetune_lr: 5e-6
   ckpt_every_n_epoch: 5
   _cls_net:
     drop_path_rate: 0.1
@@ -45,7 +46,7 @@ training:
   epochs: 40
   # The head trains alone for the first 10 epochs, then the backbone joins
   decoder_warmup_epochs: 10
-  warmup_epochs: 2
+  warmup_epochs: 10
   check_val_every_n_epoch: 1
 
 transforms:
