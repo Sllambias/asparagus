@@ -129,7 +129,9 @@ class SegmentationModule(BaseModule):
 
         # Only accumulate here, the metrics are computed once per epoch
         self.train_metrics.update(pred, y.squeeze(1))
-        self.log_example_images(batch, batch_idx, x, y, pred, log_key="train", task_type="segmentation")
+        self.log_example_images(
+            batch, batch_idx, x, y, pred, log_key="train", task_type="segmentation"
+        )
 
         return loss
 
@@ -147,7 +149,9 @@ class SegmentationModule(BaseModule):
         )
 
         self.val_metrics.update(pred, y.squeeze(1))
-        self.log_example_images(batch, batch_idx, x, y, pred, log_key="val", task_type="segmentation")
+        self.log_example_images(
+            batch, batch_idx, x, y, pred, log_key="val", task_type="segmentation"
+        )
 
     def on_train_epoch_end(self):
         self.log_and_reset_metrics(self.train_metrics)
@@ -185,7 +189,9 @@ class SegmentationModule(BaseModule):
 
         src_logits = reverse_preprocessing(logits, batch["properties"])
         src_label = batch["src_label"]
-        self.results[batch["file_path"]] = self.compute_metrics_from_confusion_matrix(src_logits, src_label)
+        self.results[batch["file_path"]] = self.compute_metrics_from_confusion_matrix(
+            src_logits, src_label
+        )
 
     def on_test_epoch_end(self):
         avg_results = {}
@@ -195,7 +201,9 @@ class SegmentationModule(BaseModule):
             avg_results[label] = {}
             for metric in self.results[first_file][label].keys():
                 avg_results[label][metric] = round(
-                    np.nanmean([self.results[path][label][metric] for path in self.results]),
+                    np.nanmean(
+                        [self.results[path][label][metric] for path in self.results]
+                    ),
                     4,
                 )
                 logging.info(f"{label} {metric}: {avg_results[label][metric]}")
