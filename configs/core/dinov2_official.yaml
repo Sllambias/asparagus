@@ -1,7 +1,8 @@
 # @package _global_
 # The official DINOv2 recipe (facebookresearch/dinov2 ssl_default_config.yaml, which vitl16_short.yaml runs) on grayscale
 # images. Run configs list it in their defaults right before _self_ and override what they change. Known differences:
-# the input has 1 channel instead of RGB, and the ViT is MONAI's (no CLS position embedding, LayerNorm eps 1e-5).
+# the input has 1 channel instead of RGB, and the ViT is MONAI's (LayerNorm eps 1e-5, and no CLS position embedding unless
+# model._pretrain_net.cls_pos_embed is True).
 
 transforms:
   cpu_tr_transforms: dinov2
@@ -34,6 +35,8 @@ model:
     qkv_bias: True
     layer_scale_init: 1e-5
     drop_path_rate: 0.3
+    # Official is True. Finetuning has to use the same value as the pretraining it loads
+    cls_pos_embed: False
     num_register_tokens: 0
 
 training:

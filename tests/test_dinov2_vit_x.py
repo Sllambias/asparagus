@@ -314,6 +314,7 @@ OFFICIAL_BACKBONE = dict(
     layer_scale_init=1e-5,
     drop_path_rate=0.3,
     num_register_tokens=4,
+    cls_pos_embed=True,
 )
 
 
@@ -341,6 +342,7 @@ def test_official_backbone_options(img_size):
     assert student.drop_path.p == 0.3 and teacher.drop_path.p == 0.0
     assert student.vit.blocks[0].attn.qkv.bias is not None
     assert torch.allclose(student.vit.blocks[2].ls2.gamma, torch.full((96,), 1e-5))
+    assert student.cls_pos_embed.shape == (1, 1, 96) and student.cls_pos_embed.abs().sum() > 0
     # The registers are left out of the output: CLS token, then the patches
     assert student(torch.randn(2, 1, *img_size)).shape == (2, student.sequence_length, 96)
 
@@ -370,3 +372,26 @@ def test_layer_scale_is_decayed_per_block_without_weight_decay(pretrain_pngs_2d,
     assert gamma["lr"] == qkv["lr"] < groups["model.student_dino_head.layers.0.weight"]["lr"]
     assert gamma["weight_decay"] == 0.0 and qkv["weight_decay"] > 0.0
     assert groups["model.student_backbone.register_tokens"]["lr"] == groups["model.student_backbone.mask_token"]["lr"]
+    # The CLS position is in layer 0 with the other position embeddings, and is weight decayed as official
+    cls_pos_embed = groups["model.student_backbone.cls_pos_embed"]
+    assert cls_pos_embed["lr"] == groups["model.student_backbone.vit.patch_embedding.position_embeddings"]["lr"]
+    assert cls_pos_embed["weight_decay"] > 0.0
+
+
+@pytest.mark.parametrize("img_size, local_size", [((32, 32), (16, 16)), ((32, 32, 32), (16, 16, 16))])
+def test_cls_position_embedding_is_added_to_the_cls_token(img_size, local_size):
+    patch_size = (8,) * len(img_size)
+    backbone = vit_x(img_size=img_size, patch_size=patch_size, projection_dim=256, cls_pos_embed=True).student_backbone
+    without = vit_x(img_size=img_size, patch_size=patch_size, projection_dim=256).student_backbone
+    # A CLS token that already holds the CLS position gives the same tokens, also when the patch grid is interpolated
+    weights = {name: value for name, value in backbone.state_dict().items() if name != "cls_pos_embed"}
+    weights["vit.cls_token"] = backbone.vit.cls_token + backbone.cls_pos_embed
+    without.load_state_dict(weights)
+    backbone.eval()
+    without.eval()
+    with torch.no_grad():
+        for size in [img_size, local_size]:
+            x = torch.randn(2, 1, *size)
+            assert torch.allclose(backbone(x), without(x), atol=1e-6), size
+        backbone.cls_pos_embed.zero_()
+        assert not torch.allclose(backbone(x), without(x), atol=1e-6)

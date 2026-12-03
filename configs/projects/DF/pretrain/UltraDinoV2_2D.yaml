@@ -1,13 +1,15 @@
 # @package _global_
 # UltraDino as Dinus trains it: dinov2/configs/train/vitb16_dinus_FIXED_2m.yaml launched by
 # run/ngc/FUS2M/pretrain_multi_node.bash, which is the official DINOv2 recipe in core/dinov2_official with a ViT-B/16 with
-# 4 registers and UltraDino's augmentation (the ultradino preset). Dinus trains on 4 GPUs; this runs on 1.
+# 4 registers and UltraDino's augmentation (the ultradino preset). Dinus trains on 4 GPUs; this runs on 1. The mean and
+# std are those of Dinus's preterm pretraining (PRETERM_RCT), not FUS2M's.
 defaults:
   - /core/base@
   - /default_pretrain@
   - /hardware/1gpu40cpu@hardware
   - /model/dinov2_test@model
   - /core/dinov2_official@
+  - /projects/DF/preterm_rct_normalization@
   - _self_
 
 task: PT400_DeepFetalV1

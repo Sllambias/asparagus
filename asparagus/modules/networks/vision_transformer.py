@@ -29,6 +29,7 @@ class MaskedVisionTransformer(nn.Module):
         layer_scale_init: Optional[float] = None,
         drop_path_rate: float = 0.0,
         num_register_tokens: int = 0,
+        cls_pos_embed: bool = False,
     ):
         """
         Args:
@@ -36,6 +37,7 @@ class MaskedVisionTransformer(nn.Module):
             layer_scale_init: Initial LayerScale value of the residual branches, None for no LayerScale
             drop_path_rate: Probability of dropping a residual branch per sample, the same in every block
             num_register_tokens: Number of register tokens, which are left out of the output
+            cls_pos_embed: Give the CLS token a position embedding, as official DINOv2 does. MONAI's covers the patches only
         """
         super().__init__()
         self.vit = vit
@@ -72,6 +74,13 @@ class MaskedVisionTransformer(nn.Module):
             nn.init.normal_(self.register_tokens, std=1e-6)
         else:
             self.register_tokens = None
+
+        if cls_pos_embed:
+            # Initialized as MONAI's patch position embeddings and the official pos_embed
+            self.cls_pos_embed = nn.Parameter(torch.zeros(1, 1, self.hidden_dim))
+            nn.init.trunc_normal_(self.cls_pos_embed, std=0.02)
+        else:
+            self.cls_pos_embed = None
         # Official DINOv2 interpolates bicubically; 3D has no bicubic mode, so it uses trilinear
         if self.spatial_dims == 2:
             self.interpolation_mode = "bicubic"
@@ -108,8 +117,11 @@ class MaskedVisionTransformer(nn.Module):
             embeddings = torch.where(mask.unsqueeze(-1), self.mask_token.to(embeddings.dtype), embeddings)
 
         embeddings = embeddings + self.interpolate_pos_embed(grid_size)
-        cls_tokens = self.vit.cls_token.expand(x.shape[0], -1, -1)
-        tokens = [cls_tokens, embeddings]
+        cls_token = self.vit.cls_token
+        # The CLS position is not interpolated, as official
+        if self.cls_pos_embed is not None:
+            cls_token = cls_token + self.cls_pos_embed
+        tokens = [cls_token.expand(x.shape[0], -1, -1), embeddings]
         # Registers come after the position embedding, so they have no position, as official
         if self.register_tokens is not None:
             tokens.insert(1, self.register_tokens.expand(x.shape[0], -1, -1))
