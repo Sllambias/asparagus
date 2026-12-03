@@ -8,6 +8,7 @@ from asparagus.modules.hydra.plugins.searchpath_plugins import PretrainSearchpat
 from asparagus.paths import get_config_path
 from asparagus.pipeline.auto_configuration.experiment_setup import prepare_ssl_plugins, prepare_standard_experiment
 from asparagus.pipeline.auto_configuration.logging import logging
+from asparagus.pipeline.auto_configuration.run_setup import train_batches_per_epoch
 from dotenv import load_dotenv
 from hydra.core.hydra_config import HydraConfig
 from hydra.core.plugins import Plugins
@@ -127,7 +128,7 @@ def main(cfg: DictConfig) -> None:
         callbacks=callbacks,
         check_val_every_n_epoch=cfg.training.check_val_every_n_epoch,
         default_root_dir=path_store.run_dir,
-        limit_train_batches=cfg.training.train_batches_per_epoch_per_device,
+        limit_train_batches=train_batches_per_epoch(cfg),
         limit_val_batches=cfg.training.val_batches_per_epoch_per_device,
         log_every_n_steps=cfg.logger.log_every_n_steps,
         logger=loggers,

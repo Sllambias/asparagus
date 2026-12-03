@@ -235,8 +235,6 @@
               "check_val_every_n_epoch": 3,
               "decoder_warmup_epochs": 0,
               "epochs": 50,
-              "limit_train_batches": 250,
-              "limit_val_batches": 50,
               "load_decoder": true,
               "mask_ratio": 0.0,
               "patch_size": null,
@@ -247,6 +245,8 @@
                 128,
                 128
               ],
+              "train_batches_per_epoch_per_device": 250,
+              "val_batches_per_epoch_per_device": 50,
               "warmup_epochs": 10
             },
             "transforms": {

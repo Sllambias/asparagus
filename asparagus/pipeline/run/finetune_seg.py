@@ -14,6 +14,7 @@ from asparagus.pipeline.auto_configuration.run_setup import (
     checkpoint_to_test,
     register_resolvers,
     test_output_path,
+    train_batches_per_epoch,
 )
 from dotenv import load_dotenv
 from gardening_tools.modules.networks.components.weight_init import set_params_to_zero
@@ -102,7 +103,7 @@ def main(cfg: DictConfig) -> None:
         path_store,
         loggers,
         [last_ckpt_callback, best_ckpt_callback, *monitoring_callbacks],
-        limit_train_batches=cfg.training.train_batches_per_epoch_per_device,
+        limit_train_batches=train_batches_per_epoch(cfg),
         limit_val_batches=cfg.training.val_batches_per_epoch_per_device,
         use_distributed_sampler=False,
     )

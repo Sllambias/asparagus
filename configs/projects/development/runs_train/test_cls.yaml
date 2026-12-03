@@ -16,8 +16,6 @@ data:
 training:
   epochs: 5
   batch_size: 2
-  limit_train_batches: 50
-  limit_val_batches: 10
   train_batches_per_epoch_per_device: 5
   val_batches_per_epoch_per_device: 5
   accumulate_grad_batches: 2
