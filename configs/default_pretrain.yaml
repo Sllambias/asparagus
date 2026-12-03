@@ -28,8 +28,11 @@ training:
   patch_size: [160, 160, 160]
   seed: ${random:0,1000000}
   mask_ratio: 0.6
-  train_batches_per_epoch_per_device: ${eval:"${training.max_samples} // ${training.epochs} // ${training.batch_size} // ${hardware.num_devices} // ${hardware.num_nodes}"}
-  val_batches_per_epoch_per_device: ${eval:"${training.train_batches_per_epoch_per_device} // 10"}  
+  # Optimizer steps per epoch, so that a run sees max_samples samples. The trainer runs accumulate_grad_batches
+  # batches for each
+  train_batches_per_epoch_per_device: ${eval:"${training.max_samples} // ${training.epochs} // ${training.batch_size} // ${training.accumulate_grad_batches} // ${hardware.num_devices} // ${hardware.num_nodes}"}
+  # A tenth of the training batches
+  val_batches_per_epoch_per_device: ${eval:"${training.train_batches_per_epoch_per_device} * ${training.accumulate_grad_batches} // 10"}
   warmup_epochs: 20
   decoder_warmup_epochs: 0
   rec_loss_masked_only: False

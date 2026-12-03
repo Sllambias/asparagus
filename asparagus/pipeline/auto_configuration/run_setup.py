@@ -64,6 +64,12 @@ def build_monitoring_callbacks(cfg):
     return [progressbar_callback, lr_monitor_callback]
 
 
+def train_batches_per_epoch(cfg):
+    """Batches per epoch for limit_train_batches: train_batches_per_epoch_per_device optimizer steps, each over
+    accumulate_grad_batches batches."""
+    return cfg.training.train_batches_per_epoch_per_device * cfg.training.accumulate_grad_batches
+
+
 def build_trainer(cfg, path_store, loggers, callbacks, **kwargs):
     """The Lightning trainer with the arguments every training script passes. kwargs adds the rest."""
     return fast_instantiate(

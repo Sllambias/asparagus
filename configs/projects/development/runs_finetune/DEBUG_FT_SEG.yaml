@@ -16,8 +16,8 @@ training:
     - 32
 
   epochs: 5
-  limit_train_batches: 10
-  limit_val_batches: 5
+  train_batches_per_epoch_per_device: 10
+  val_batches_per_epoch_per_device: 5
 
 logger:
   wandb_logging: False

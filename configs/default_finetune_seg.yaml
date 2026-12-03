@@ -29,6 +29,7 @@ training:
   batch_size: 2
   warmup_epochs: 50
   decoder_warmup_epochs: 50
+  # Optimizer steps per epoch. The trainer runs accumulate_grad_batches batches for each
   train_batches_per_epoch_per_device: 250
   val_batches_per_epoch_per_device: 50
   patch_size: [160, 160, 160]

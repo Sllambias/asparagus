@@ -12,8 +12,6 @@ stem: default_ft_seg
 training:
   epochs: 1
   batch_size: 2
-  limit_train_batches: 5
-  limit_val_batches: 5
   train_batches_per_epoch_per_device: 5
   val_batches_per_epoch_per_device: 5
   accumulate_grad_batches: 2

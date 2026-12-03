@@ -29,8 +29,9 @@ training:
   batch_size: 2
   warmup_epochs: 10
   decoder_warmup_epochs: 0
-  limit_train_batches: 250
-  limit_val_batches: 50
+  # Optimizer steps per epoch. The trainer runs accumulate_grad_batches batches for each
+  train_batches_per_epoch_per_device: 250
+  val_batches_per_epoch_per_device: 50
   target_size: [128, 128, 128]
   seed: ${random:0,1000000}
   mask_ratio: 0.0

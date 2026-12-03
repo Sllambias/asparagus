@@ -103,7 +103,7 @@
           ],
           "check_val_every_n_epoch": 5,
           "default_root_dir": "<tmp>/models/EntryPointTask/unet_clsreg_tiny__3D/script=train_reg/root=base__stem=REGv4/leaf=default_train_reg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
-          "limit_train_batches": 250,
+          "limit_train_batches": 12000,
           "limit_val_batches": 50,
           "log_every_n_steps": 250,
           "logger": "<logging>",
