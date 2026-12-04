@@ -71,9 +71,18 @@ asp_finetune_seg \
 | `checkpoint_path` | Absolute path to checkpoint (alternative to `run_id`) |
 | `load_checkpoint_name` | Checkpoint filename (e.g., `last.ckpt`, `best.ckpt`) |
 | `training.repeat_stem_weights` | Repeat stem weights to adapt 2D→3D or channel mismatch |
+| `model.layer_decay` | Layer-wise LR decay: encoder layer `i` of `n` trains at `finetune_lr * layer_decay ** (n - i)`. 0.65 by default; ResEnc and UNet set it to `null` |
+| `lightning._lightning_module.freeze_encoder` | Freeze the pretrained encoder for the whole run. Needs `model.drop_path_rate: 0.0` and `training.decoder_warmup_epochs: 0` |
+| `regions` | Extra test metrics for unions of labels, e.g. `{WT: [1, 2, 3], TC: [1, 3], ET: [3]}`. Saved to `<predictions>__regions.json` |
 
 !!! note
     Fine-tuning uses a separate, typically lower learning rate (`model.finetune_lr`) and optimizer (`model.finetune_optim`) compared to training from scratch.
+
+!!! note
+    Checkpoints are written at the end of validation, so they are saved every `lcm(model.ckpt_every_n_epoch, training.check_val_every_n_epoch)` epochs. `ckpt_every_n_epoch` is 1 by default, so `check_val_every_n_epoch` sets the interval. `test_checkpoint` (`best` or `last`) picks the checkpoint the test set is evaluated with.
+
+!!! note
+    `training.train_batches_per_epoch_per_device` counts optimizer steps, so each epoch runs that many times `training.accumulate_grad_batches` batches.
 
 
 

@@ -721,12 +721,43 @@
   </div>
   <div class="typography w-full flex-1 *:data-[slot=alert]:first:mt-0">
     <h2 id="how-to-run-the-eval-box">How to run the Eval Box</h2>
-<p>Choose the Evaluation-Box config, the checkpoint ID to evaluate, and add model and hardware configs (if these are not embedded in the Evaluation-Box config)</p>
-<pre><code>asp_eval_box_prepare_data --config-name dev_box 
-asp_eval_box_run --config-name dev_box checkpoint_run_id=49180 +model=unet_b_lw_dec
+<p>Choose the Evaluation-Box config and the checkpoint ID to evaluate:</p>
+<pre><code>asp_eval_box_prepare_data --config-name dev_box
+asp_eval_box_run --config-name dev_box checkpoint_run_id=49180
 asp_eval_box_collect_results --config-name dev_box
 </code></pre>
-<p>The above command runs finetuning of the pretrained unet_b_lw_dec model with Run ID 49180. The EvalBox finetunes models for each finetuning CONFIG found the in the dev_box.yaml. This means each finetuning config must point to a dataset and include all required parameters for finetuning.</p>
+<p>The above command finetunes the pretrained checkpoint with Run ID 49180 on each finetuning CONFIG listed in dev_box.yaml. Each finetuning config must point to a dataset and set the model and hardware in its defaults (e.g. <code>/model/unet_b_lw_dec@model</code> and <code>/hardware/1gpu12cpu@hardware</code>), along with all other parameters for finetuning. The box does not pass a model or hardware config to the jobs.</p>
+<h3 id="box-config-keys">Box config keys</h3>
+<div class="table-wrapper"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>walltime</code></td>
+<td>Required. Slurm <code>--time</code> of every job, e.g. <code>"12:59:00"</code> or <code>"3-00:00:00"</code></td>
+</tr>
+<tr>
+<td><code>default_hardware</code></td>
+<td>Hardware config used to request CPUs and GPUs from the scheduler. A task's <code>hardware</code> overrides it. The job itself runs with the hardware of its finetuning config, so keep the two the same</td>
+</tr>
+<tr>
+<td><code>folds</code></td>
+<td>Folds to finetune each task on, one job per fold, passed as <code>data.fold</code>. Can also be set per task. Without it each task runs the fold of its config</td>
+</tr>
+<tr>
+<td><code>test_checkpoint</code></td>
+<td><code>best</code> or <code>last</code>, passed to every job. Without it each finetuning config's own <code>test_checkpoint</code> is used</td>
+</tr>
+<tr>
+<td><code>script</code></td>
+<td>Entry point to run instead of the default, e.g. <code>asp_attentive_probe</code>. Can also be set per task</td>
+</tr>
+</tbody>
+</table></div>
 <h3 id="environment-variable">Environment Variable</h3>
 <p>Submitting jobs to HPCs often involve some environment setup. The <code>ASPARAGUS_EVAL_BOX_ENV_CMD</code> is a flexible Environment Variable that can contain multiple lines of environment setup. It will be run in the beginning of any job started using the eval box. For example, loading a conda environment could look like this <code>ASPARAGUS_EVAL_BOX_ENV_CMD="source ~/miniconda3/etc/profile.d/conda.sh ; conda activate asparagus "</code>. And, if required, additional module loads or similar could be appended, as long as each line is separated by " ; ".</p>
 <h3 id="slurm">Slurm</h3>
@@ -739,7 +770,7 @@ sbatch &lt;&lt;EOT
 #SBATCH --ntasks=1 
 #SBATCH --cpus-per-task=$1
 #SBATCH -p gpu --gres=gpu:$2
-#SBATCH --time=12:59:00
+#SBATCH --time=$5
 #SBATCH --mem=30GB
 #SBATCH --exclude=hendrixgpu06fl,hendrixgpu09fl,hendrixgpu10fl,hendrixgpu17fl,hendrixgpu18fl,hendrixgpu19fl
 
@@ -748,7 +779,7 @@ $3
 $4
 EOT
 </code></pre>
-<p>Using the example in the top $1 and $2 are read from the hardware config (12 CPUs and 1 GPU, respectively). $3 is read from the <code>ASPARAGUS_EVAL_BOX_ENV_CMD</code> environment variable to set up your environment (see <a href="#environment-variable">Enviroment Variable</a>).  $4 is the Asparagus training command. The eval box will automatically select the appropriate one and populate it with the contents of the finetuning config.</p>
+<p>Using the example in the top $1 and $2 are read from the hardware config (12 CPUs and 1 GPU, respectively). $3 is read from the <code>ASPARAGUS_EVAL_BOX_ENV_CMD</code> environment variable to set up your environment (see <a href="#environment-variable">Enviroment Variable</a>).  $4 is the Asparagus training command and $5 is the box config's <code>walltime</code>. The eval box will automatically select the appropriate one and populate it with the contents of the finetuning config.</p>
   </div>
 </article>
                                 <div id="bottom-navigation" class="mx-auto flex h-16 w-full max-w-2xl items-center justify-between gap-2 px-4 md:px-0">
@@ -990,6 +1021,12 @@ EOT
         
         
         
+        
+        <a href="#box-config-keys" data-active="false" data-depth="2">
+            Box config keys
+        </a>
+        
+
         
         <a href="#environment-variable" data-active="false" data-depth="2">
             Environment Variable

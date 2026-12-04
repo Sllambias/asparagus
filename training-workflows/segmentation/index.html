@@ -815,11 +815,31 @@
 <td><code>training.repeat_stem_weights</code></td>
 <td>Repeat stem weights to adapt 2D→3D or channel mismatch</td>
 </tr>
+<tr>
+<td><code>model.layer_decay</code></td>
+<td>Layer-wise LR decay: encoder layer <code>i</code> of <code>n</code> trains at <code>finetune_lr * layer_decay ** (n - i)</code>. 0.65 by default; ResEnc and UNet set it to <code>null</code></td>
+</tr>
+<tr>
+<td><code>lightning._lightning_module.freeze_encoder</code></td>
+<td>Freeze the pretrained encoder for the whole run. Needs <code>model.drop_path_rate: 0.0</code> and <code>training.decoder_warmup_epochs: 0</code></td>
+</tr>
+<tr>
+<td><code>regions</code></td>
+<td>Extra test metrics for unions of labels, e.g. <code>{WT: [1, 2, 3], TC: [1, 3], ET: [3]}</code>. Saved to <code>&lt;predictions&gt;__regions.json</code></td>
+</tr>
 </tbody>
 </table></div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>Fine-tuning uses a separate, typically lower learning rate (<code>model.finetune_lr</code>) and optimizer (<code>model.finetune_optim</code>) compared to training from scratch.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Checkpoints are written at the end of validation, so they are saved every <code>lcm(model.ckpt_every_n_epoch, training.check_val_every_n_epoch)</code> epochs. <code>ckpt_every_n_epoch</code> is 1 by default, so <code>check_val_every_n_epoch</code> sets the interval. <code>test_checkpoint</code> (<code>best</code> or <code>last</code>) picks the checkpoint the test set is evaluated with.</p>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p><code>training.train_batches_per_epoch_per_device</code> counts optimizer steps, so each epoch runs that many times <code>training.accumulate_grad_batches</code> batches.</p>
 </div>
 <h2 id="testing-inference">Testing / Inference</h2>
 <p>Run inference on a held-out test set using a trained or fine-tuned checkpoint:</p>
