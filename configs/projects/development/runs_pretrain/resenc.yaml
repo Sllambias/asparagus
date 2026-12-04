@@ -2,6 +2,7 @@
 defaults:
   - /default_pretrain
   - /model/resenc_unet_b@model
+  - /ssl/mae@
   - _self_
 
 task: Task998_LauritSyn

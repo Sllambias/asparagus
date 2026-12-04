@@ -1,3 +1,4 @@
+# DINOv2-style linear probing: one linear head per learning rate, the best on val AUROC is tested.
 defaults:
   - core/base@
   - hardware/1gpu40cpu@hardware
@@ -32,9 +33,11 @@ training:
   pretrained_target_size:
   seed: ${random:0,10000000}
   check_val_every_n_epoch: 2
+  accumulate_grad_batches: 2
+  # Lets a rerun resume from checkpoints/last.ckpt
+  save_last_checkpoint: true
   probing:
     learning_rates: [5e-5, 1e-4, 5e-4, 1e-3, 5e-3, 1e-2, 5e-2, 1e-1]
-  accumulate_grad_batches: 2
 
 transforms:
   cpu_tr_transforms: CPU_clsreg_val_test_transforms_crop

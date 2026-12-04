@@ -2,14 +2,9 @@
 
 import argparse
 import json
-from asparagus.functional.task_conversion_and_preprocessing import enhanced_save_json
 from asparagus.paths import get_data_path
 from pathlib import Path
 from tqdm import tqdm
-
-
-def get_scratch_path():
-    return Path("/scratch/asparagus/data")
 
 
 def load_json(p):
@@ -25,6 +20,7 @@ def save_json(obj, p):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("-t", "--task", required=True)
+    parser.add_argument("--scratch-root", required=True, help="Root that replaces $ASPARAGUS_DATA in every path")
     args = parser.parse_args()
 
     data_path = Path(get_data_path())
@@ -38,7 +34,7 @@ def main():
     data = load_json(split_file)
 
     proj_root = str(data_path.resolve())
-    scratch_root = str(get_scratch_path().resolve())
+    scratch_root = str(Path(args.scratch_root).resolve())
 
     scratch_splits = []
 
@@ -48,7 +44,7 @@ def main():
             scratch_split[key] = [p.replace(proj_root, scratch_root) for p in split[key]]
         scratch_splits.append(scratch_split)
 
-    enhanced_save_json(scratch_splits, task_dir / f"{split_file.stem}_scratch.json")
+    save_json(scratch_splits, task_dir / f"{split_file.stem}_scratch.json")
 
 
 if __name__ == "__main__":

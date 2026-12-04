@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - /default_attentive_probe@
+  - /model/resenc_unet_g@model
+  - _self_
+
+task: CLS091_IDH_UCSF_TRAIN_UPENN_TEST_ISO
+test_task: CLS046_UPENN_GBM_IDH1_ISO
+
+data:
+  train_split: split_70_30
+  test_split: TEST_00_00_100
+
+training:
+  save_last_checkpoint: false
+  batch_size: 2
+  accumulate_grad_batches: 2

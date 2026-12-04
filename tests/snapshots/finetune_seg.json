@@ -40,7 +40,7 @@
         "kwargs": {
           "dirpath": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001/checkpoints",
           "enable_version_counter": false,
-          "every_n_epochs": 25,
+          "every_n_epochs": 1,
           "filename": "last",
           "save_top_k": 1
         }
@@ -88,6 +88,7 @@
           "load_decoder": false,
           "model": "<model._seg_net>",
           "optimizer": "SGD",
+          "regions": null,
           "repeat_stem_weights": true,
           "test_output_path": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001/predictions/EntryPointTask__TEST_40_10_50__best.json",
           "train_transforms": "<transforms._gpu_tr_transforms>",
@@ -108,9 +109,8 @@
             "<TQDMProgressBar>",
             "<LearningRateMonitor>"
           ],
-          "check_val_every_n_epoch": 3,
+          "check_val_every_n_epoch": 5,
           "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
-          "limit_train_batches": 250,
           "limit_val_batches": 50,
           "log_every_n_steps": 50,
           "logger": "<logging>",
@@ -159,8 +159,12 @@
               },
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.SegmentationModule",
+                "adamw_eps": 1e-08,
                 "compile_mode": "default",
-                "warmup_epochs": 50
+                "freeze_encoder": false,
+                "layer_decay": null,
+                "warmup_epochs": 50,
+                "weight_decay": 3e-05
               },
               "_trainer": {
                 "_target_": "lightning.Trainer",
@@ -169,6 +173,7 @@
                 "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
                 "devices": 1,
                 "enable_progress_bar": true,
+                "limit_train_batches": 250,
                 "num_nodes": 1,
                 "precision": "bf16-mixed",
                 "strategy": "auto"
@@ -208,12 +213,16 @@
                 "deep_supervision": false,
                 "dimensions": "3D"
               },
-              "ckpt_every_n_epoch": 25,
+              "adamw_eps": 1e-08,
+              "ckpt_every_n_epoch": 1,
               "cls_net": "unet_clsreg_tiny",
               "deep_supervision": false,
               "dimensions": "3D",
               "finetune_lr": 0.001,
               "finetune_optim": "SGD",
+              "layer_decay": null,
+              "momentum": 0.99,
+              "nesterov": true,
               "net": "unet_tiny",
               "patch_embed_size": 4,
               "plugin_seg_net": null,
@@ -236,6 +245,7 @@
               },
               "enabled": false
             },
+            "regions": null,
             "resume_training": true,
             "root": "base",
             "run_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0",
@@ -249,7 +259,7 @@
             "training": {
               "accumulate_grad_batches": 1,
               "batch_size": 2,
-              "check_val_every_n_epoch": 3,
+              "check_val_every_n_epoch": 5,
               "decoder_warmup_epochs": 50,
               "epochs": 1000,
               "load_decoder": false,
@@ -340,6 +350,7 @@
       "args": [],
       "call": "lightning._trainer.fit",
       "kwargs": {
+        "ckpt_path": "last",
         "datamodule": "<lightning._data_module>",
         "model": "<lightning._lightning_module>"
       }
@@ -369,8 +380,12 @@
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.SegmentationModule",
+      "adamw_eps": 1e-08,
       "compile_mode": "default",
-      "warmup_epochs": 50
+      "freeze_encoder": false,
+      "layer_decay": null,
+      "warmup_epochs": 50,
+      "weight_decay": 3e-05
     },
     "lightning._trainer": {
       "_target_": "lightning.Trainer",
@@ -379,6 +394,7 @@
       "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=finetune_seg/root=base__stem=None_last.ckpt/leaf=default_finetune_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
       "devices": 1,
       "enable_progress_bar": true,
+      "limit_train_batches": 250,
       "num_nodes": 1,
       "precision": "bf16-mixed",
       "strategy": "auto"

@@ -10,6 +10,7 @@ defaults:
   - /model/dinov2_test@model
   - /core/dinov2_official@
   - /projects/DF/preterm_rct_normalization@
+  - /ssl/dinov2@
   - _self_
 
 task: PT400_DeepFetalV1

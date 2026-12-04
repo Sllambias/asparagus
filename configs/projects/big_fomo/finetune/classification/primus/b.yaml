@@ -1,0 +1,26 @@
+# @package _global_
+defaults:
+  - /default_attentive_probe@
+  - /model/primus_b@model
+  - _self_
+
+training:
+  save_last_checkpoint: false
+  probing:
+    learning_rates: [1.5e-3]
+    layers: [8, 9, 10, 11]
+    pooler_kwargs:
+      drop_rate: 0.5
+    optimizer:
+      betas: [0.9, 0.98]
+      weight_decay: 0.05
+      warmup_fraction: 0.1
+      start_lr: 3.0e-4
+      final_lr: 3.0e-6
+
+hardware:
+  num_workers: 24
+
+transforms:
+  cpu_tr_transforms: CPU_clsreg_train_transforms_crop
+  gpu_tr_transforms: none

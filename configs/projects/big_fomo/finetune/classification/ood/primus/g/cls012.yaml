@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/g@
+  - _self_
+
+task: CLS012_ADMCICN_EDSD_TRAIN_OTHERS_TEST
+
+data:
+  train_split: split_70_30
+  test_split: TEST_70_30

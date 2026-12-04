@@ -108,7 +108,6 @@
           ],
           "check_val_every_n_epoch": 3,
           "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=train_seg/root=base__stem=None/leaf=default_train_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
-          "limit_train_batches": 250,
           "limit_val_batches": 50,
           "log_every_n_steps": 250,
           "logger": "<logging>",
@@ -157,8 +156,11 @@
               },
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.SegmentationModule",
+                "adamw_eps": 1e-08,
                 "compile_mode": "default",
-                "warmup_epochs": 25
+                "layer_decay": null,
+                "warmup_epochs": 25,
+                "weight_decay": 3e-05
               },
               "_trainer": {
                 "_target_": "lightning.Trainer",
@@ -167,6 +169,7 @@
                 "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=train_seg/root=base__stem=None/leaf=default_train_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
                 "devices": 1,
                 "enable_progress_bar": true,
+                "limit_train_batches": 250,
                 "num_nodes": 1,
                 "precision": "bf16-mixed",
                 "strategy": "auto"
@@ -205,12 +208,16 @@
                 "deep_supervision": false,
                 "dimensions": "3D"
               },
+              "adamw_eps": 1e-08,
               "ckpt_every_n_epoch": 150,
               "cls_net": "unet_clsreg_tiny",
               "deep_supervision": false,
               "dimensions": "3D",
               "finetune_lr": 0.001,
               "finetune_optim": "SGD",
+              "layer_decay": null,
+              "momentum": 0.99,
+              "nesterov": true,
               "net": "unet_tiny",
               "patch_embed_size": 4,
               "plugin_seg_net": null,
@@ -364,8 +371,11 @@
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.SegmentationModule",
+      "adamw_eps": 1e-08,
       "compile_mode": "default",
-      "warmup_epochs": 25
+      "layer_decay": null,
+      "warmup_epochs": 25,
+      "weight_decay": 3e-05
     },
     "lightning._trainer": {
       "_target_": "lightning.Trainer",
@@ -374,6 +384,7 @@
       "default_root_dir": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=train_seg/root=base__stem=None/leaf=default_train_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001",
       "devices": 1,
       "enable_progress_bar": true,
+      "limit_train_batches": 250,
       "num_nodes": 1,
       "precision": "bf16-mixed",
       "strategy": "auto"

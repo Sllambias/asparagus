@@ -27,13 +27,14 @@ class ClsRegBase(BaseModule):
         test_transforms: Optional[transforms.Compose] = None,
         val_transforms: Optional[transforms.Compose] = None,
         weight_decay: float = 3e-5,
-        layer_decay: Optional[float] = None,
+        adamw_eps: float = 1e-8,
         nesterov: bool = True,
         momentum: float = 0.99,
         log_image_every_n_epochs: int = 50,
         test_output_path: str = None,
         load_decoder: bool = True,
         repeat_stem_weights: bool = True,
+        layer_decay: Optional[float] = None,
     ):
         super().__init__(
             model=model,
@@ -48,11 +49,12 @@ class ClsRegBase(BaseModule):
             val_transforms=val_transforms,
             test_transforms=test_transforms,
             weight_decay=weight_decay,
-            layer_decay=layer_decay,
+            adamw_eps=adamw_eps,
             nesterov=nesterov,
             momentum=momentum,
             load_decoder=load_decoder,
             repeat_stem_weights=repeat_stem_weights,
+            layer_decay=layer_decay,
         )
         self.loss = None
         self.task_type = None

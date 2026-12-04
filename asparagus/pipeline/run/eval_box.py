@@ -35,11 +35,10 @@ Plugins.instance().register(TrainSearchpathPlugin)
 )
 def main(cfg: DictConfig) -> None:
     hydra_cfg = HydraConfig.get()
-    hydra_cfg_runtime_choices = hydra_cfg.runtime.choices
     scheduler = get_scheduler(mode=cfg.scheduler)
     env_cmd = os.environ["ASPARAGUS_EVAL_BOX_ENV_CMD"]
-    # One place to choose best/last for the whole box (set test_checkpoint in the box config).
-    test_checkpoint = cfg.get("test_checkpoint", "best")
+    # One place to choose best/last for the whole box. Otherwise each task config's own setting is used.
+    test_checkpoint = f"test_checkpoint={cfg.test_checkpoint} " if "test_checkpoint" in cfg else ""
     print(OmegaConf.to_yaml(cfg), hydra_cfg, scheduler, env_cmd, sep="\n")
 
     for group, task_type, command in (
@@ -51,20 +50,19 @@ def main(cfg: DictConfig) -> None:
             hardware_cfg = task.get("hardware", cfg.default_hardware)
             for fold in resolve_folds(task, cfg):
                 asparagus_cmd = (
-                    f"{command} "
+                    f"{script_for(task, cfg, command)} "
                     f"--config-name={task.get('task')} "
                     f"checkpoint_run_id={cfg.checkpoint_run_id} "
                     f"load_checkpoint_name={cfg.load_checkpoint_name} "
-                    f"test_checkpoint={test_checkpoint} "
-                    f"+model={hydra_cfg_runtime_choices.model} "
-                    f"+hardware={hardware_cfg} "
+                    f"{test_checkpoint}"
                     f"root={hydra_cfg.job.config_name} "
                 )
                 if fold is not None:
                     asparagus_cmd += f"data.fold={fold} "
 
-                hardware = resolve_hardware_config(hardware_cfg)
-                run_cmd = get_run_cmd_for_scheduler(scheduler, hardware, asparagus_cmd, env_cmd)
+                run_cmd = get_run_cmd_for_scheduler(
+                    scheduler, resolve_hardware_config(hardware_cfg), asparagus_cmd, env_cmd, cfg.walltime
+                )
                 logging.info(f"Running eval box for {task_type} task {task} with runcommand: {' '.join(run_cmd)}")
                 subprocess.run(run_cmd, capture_output=True, text=True)
 
@@ -78,14 +76,14 @@ def prepare_data(cfg: DictConfig) -> None:
     scheduler = get_scheduler(mode=cfg.scheduler)
     env_cmd = os.environ["ASPARAGUS_EVAL_BOX_ENV_CMD"]
     for config_name in (
-        cfg.get("segmentation_tasks", []) + cfg.get("classification_tasks", []) + cfg.get("regression_tasks", [])
+        (cfg.get("segmentation_tasks") or []) + (cfg.get("classification_tasks") or []) + (cfg.get("regression_tasks") or [])
     ):
         if config_name is None:
             continue
         subcfg = compose(config_name, overrides=[])
         task = subcfg.task
         asparagus_cmd = f"asp_process --dataset {task} --save_as_tensor --num_workers {cfg.hardware.num_workers} "
-        run_cmd = get_run_cmd_for_scheduler(scheduler, cfg, asparagus_cmd, env_cmd)
+        run_cmd = get_run_cmd_for_scheduler(scheduler, cfg, asparagus_cmd, env_cmd, cfg.walltime)
         logging.info(f"Preparing eval box data for task: {task} with num_workers: {cfg.hardware.num_workers}")
         subprocess.run(run_cmd, capture_output=True, text=True)
 
@@ -188,7 +186,7 @@ def collect_box_run_records(cfg, config_to_type, box_config_name, results_key):
 def box_tasks(cfg, group):
     """The task entries of one task group in a box config, without the empty ones."""
     tasks = []
-    for task in cfg.get(group, []):
+    for task in cfg.get(group) or []:
         if task is not None:
             tasks.append(task)
     return tasks
@@ -421,8 +419,9 @@ def get_run_metadata_from_hydra(run_dir):
 
 
 def get_prediction_metadata_from_path(path):
-    dataset, split, ckpt = path.split("__")
-    ckpt = ckpt.replace(".json", "")
+    dataset, split, ckpt = path.removesuffix(".json").split("__", 2)
+    if ckpt.endswith("__regions"):
+        dataset, ckpt = dataset + "__regions", ckpt.removesuffix("__regions")
     return dataset, split, ckpt
 
 
@@ -431,7 +430,7 @@ def get_segmentation_prediction_metrics_from_json(path):
     results = {metric: [] for metric in metrics_of_interest}
     predictions = load_json(path)["mean"]
     for label in predictions.keys():
-        if int(label) == 0:
+        if label == "0":
             continue
         for metric in metrics_of_interest:
             results[metric].append(predictions[label][metric])
@@ -481,6 +480,11 @@ def get_inference_data_for_dir(path, task_type):
             "metrics": metrics,
         }
     return inference_data
+
+
+def script_for(task, cfg, default):
+    """The entry point of a task: the task's `script`, else the box's, else the default."""
+    return task.get("script", None) or cfg.get("script", None) or default
 
 
 def resolve_hardware_config(hardware):

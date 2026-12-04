@@ -357,12 +357,7 @@ class nnUNetPlannerResEncXL(ResEncUNetPlanner):
 
 
 if __name__ == "__main__":
-    """
-    export nnUNet_preprocessed="/Users/zcr545/Desktop/Projects/repos/nnunet_data/preprocessed"
-    export nnUNet_raw="/Users/zcr545/Desktop/Projects/repos/nnunet_data/raw"
-    export nnUNet_results="/Users/zcr545/Desktop/Projects/repos/nnunet_data/results"
-
-    """
+    # Requires nnUNet_preprocessed, nnUNet_raw and nnUNet_results to be set in the environment.
     from nnunetv2.utilities.get_network_from_plans import get_network_from_plans
     from torchinfo import summary
 

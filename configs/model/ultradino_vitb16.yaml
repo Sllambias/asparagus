@@ -21,5 +21,8 @@ _cls_net:
   drop_path_rate: 0.0
   dropout_rate: 0.0
 
+# Read by core/base.yaml. BaseModule's default weight decay and AdamW's default eps
+weight_decay: 3e-5
+adamw_eps: 1e-8
 finetune_optim: AdamW
 finetune_lr: 1e-5

@@ -91,6 +91,25 @@ def CPU_clsreg_train_transforms_crop(target_size, normalize=True):
     )
 
 
+def CPU_clsreg_train_transforms_crop_mirror(target_size, normalize=True):
+    if len(target_size) == 2:
+        axes = (0, 1)
+    else:
+        axes = (0, 1, 2)
+    return transforms.Compose(
+        [
+            Torch_Normalize(normalize=normalize),
+            Torch_Pad(patch_size=target_size),
+            Torch_CenterCrop(target_size=target_size),
+            Torch_Mirror(
+                p_per_sample=1.0,
+                p_mirror_per_axis=0.5,
+                axes=axes,
+            ),
+        ]
+    )
+
+
 def CPU_CT_C0_clsreg_train_transforms_crop(target_size, normalize=True):
     if len(target_size) == 2:
         axes = (0, 1)

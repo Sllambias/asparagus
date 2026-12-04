@@ -4,6 +4,7 @@ defaults:
   - /default_pretrain@
   - /hardware/cpu@hardware
   - /model/unet_tiny@model
+  - /ssl/mae@
   - _self_
 
 task: PT000_LauritSSL2D

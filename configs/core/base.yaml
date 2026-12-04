@@ -55,6 +55,9 @@ lightning:
     _target_: asparagus.modules.lightning_modules.${lightning.lightning_module}
     warmup_epochs: ${training.warmup_epochs}
     compile_mode: ${hardware.compile_mode}
+    layer_decay: ${oc.select:model.layer_decay, null}
+    weight_decay: ${model.weight_decay}
+    adamw_eps: ${model.adamw_eps}
   _trainer:
     _target_: lightning.Trainer
     benchmark: true # let cuDNN pick the fastest conv algorithms for the fixed patch size

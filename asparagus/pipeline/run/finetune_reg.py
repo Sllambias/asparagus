@@ -101,6 +101,7 @@ def main(cfg: DictConfig) -> None:
     trainer.fit(
         model=model_module,
         datamodule=data_module,
+        ckpt_path="last",
     )
 
     model_module.model.apply(set_params_to_zero)

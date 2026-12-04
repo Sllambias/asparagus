@@ -2,6 +2,7 @@
 defaults:
   - /default_pretrain
   - /hardware/2gpus@hardware
+  - /ssl/mae@
   - _self_
 
 # Step-based recipe: fixed batches per epoch (one FOMO60k pass at 2 GPUs x 16), epochs derived from max_samples

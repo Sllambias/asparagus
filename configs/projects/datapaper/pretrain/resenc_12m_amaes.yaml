@@ -3,6 +3,7 @@ defaults:
   - /default_pretrain
   - /model/resenc_unet_b@model
   - /hardware/1node8gpus@hardware
+  - /ssl/mae@
   - _self_
 
 task: PT900_FOMO300K

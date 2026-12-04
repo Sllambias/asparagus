@@ -6,6 +6,7 @@ defaults:
   - /hardware/1node8gpus@hardware
   - /model/dinov2_test@model
   - /core/dinov2_official@
+  - /ssl/dinov2@
   - _self_
 
 task: PT000_LauritSSL_PNG

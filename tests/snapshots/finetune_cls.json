@@ -142,8 +142,11 @@
               },
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.ClassificationModule",
+                "adamw_eps": 1e-08,
                 "compile_mode": "default",
-                "warmup_epochs": 10
+                "layer_decay": null,
+                "warmup_epochs": 10,
+                "weight_decay": 3e-05
               },
               "_trainer": {
                 "_target_": "lightning.Trainer",
@@ -191,12 +194,16 @@
                 "deep_supervision": false,
                 "dimensions": "3D"
               },
+              "adamw_eps": 1e-08,
               "ckpt_every_n_epoch": 25,
               "cls_net": "unet_clsreg_tiny",
               "deep_supervision": false,
               "dimensions": "3D",
               "finetune_lr": 0.001,
               "finetune_optim": "SGD",
+              "layer_decay": null,
+              "momentum": 0.99,
+              "nesterov": true,
               "net": "unet_clsreg_tiny",
               "patch_embed_size": 4,
               "plugin_seg_net": null,
@@ -322,6 +329,7 @@
       "args": [],
       "call": "lightning._trainer.fit",
       "kwargs": {
+        "ckpt_path": "last",
         "datamodule": "<lightning._data_module>",
         "model": "<lightning._lightning_module>"
       }
@@ -351,8 +359,11 @@
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.ClassificationModule",
+      "adamw_eps": 1e-08,
       "compile_mode": "default",
-      "warmup_epochs": 10
+      "layer_decay": null,
+      "warmup_epochs": 10,
+      "weight_decay": 3e-05
     },
     "lightning._trainer": {
       "_target_": "lightning.Trainer",

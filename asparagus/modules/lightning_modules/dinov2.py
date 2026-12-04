@@ -29,6 +29,7 @@ class DINOv2Module(L.LightningModule):
         weight_decay: float = 0.04,
         weight_decay_end: float = 0.4,
         layer_decay: float = 0.9,
+        adamw_eps: float = 1e-8,
         gradient_clip_val: float = 3.0,
         teacher_temp_warmup_epochs: int = 30,
         teacher_temp_min: float = 0.04,
@@ -58,6 +59,7 @@ class DINOv2Module(L.LightningModule):
         self.weight_decay = weight_decay
         self.weight_decay_end = weight_decay_end
         self.layer_decay = layer_decay
+        self.adamw_eps = adamw_eps
         self.gradient_clip_val = gradient_clip_val
         self.optimizer = optimizer
         self.teacher_temp_warmup_epochs = teacher_temp_warmup_epochs
@@ -198,6 +200,7 @@ class DINOv2Module(L.LightningModule):
             optimizer = AdamW(
                 param_groups,
                 lr=lr,
+                eps=self.adamw_eps,
                 fused=True,
             )
         else:

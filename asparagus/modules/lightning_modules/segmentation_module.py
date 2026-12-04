@@ -4,6 +4,8 @@ import os
 import torch
 import torch.nn as nn
 import torchmetrics.functional
+from asparagus.functional.param_groups import clean_param_name
+from asparagus.functional.regions import region_counts
 from asparagus.functional.reverse_preprocessing import reverse_preprocessing
 from asparagus.modules.lightning_modules.base_module import BaseModule
 from gardening_tools.functional.metrics import (
@@ -24,6 +26,7 @@ from gardening_tools.functional.paths.write import save_json
 from gardening_tools.modules.losses.deep_supervision import DeepSupervisionLoss
 from gardening_tools.modules.losses.DiceCE import DiceCE
 from gardening_tools.modules.metrics import GeneralizedDiceScore
+from lightning.pytorch.utilities import rank_zero_info
 from torchmetrics import MetricCollection
 from torchmetrics.classification import MulticlassF1Score
 from torchvision import transforms
@@ -50,11 +53,15 @@ class SegmentationModule(BaseModule):
         test_output_path: str = None,
         log_image_every_n_epochs: int = 50,
         weight_decay: float = 3e-5,
-        layer_decay: Optional[float] = None,
+        adamw_eps: float = 1e-8,
         nesterov: bool = True,
         momentum: float = 0.99,
         load_decoder: bool = True,
         repeat_stem_weights: bool = True,
+        layer_decay: Optional[float] = None,
+        freeze_encoder: bool = False,
+        regions: Optional[dict] = None,
+        save_label_metrics: bool = True,
     ):
         super().__init__(
             model=model,
@@ -69,15 +76,21 @@ class SegmentationModule(BaseModule):
             val_transforms=val_transforms,
             test_transforms=test_transforms,
             weight_decay=weight_decay,
-            layer_decay=layer_decay,
+            adamw_eps=adamw_eps,
             nesterov=nesterov,
             momentum=momentum,
             load_decoder=load_decoder,
             repeat_stem_weights=repeat_stem_weights,
+            layer_decay=layer_decay,
         )
+        self.freeze_encoder = freeze_encoder
+        if freeze_encoder:
+            self.freeze_encoder_params(decoder_warmup_epochs)
         self.inference_patch_size = inference_patch_size
         self.inference_batch_size = inference_batch_size
         self.test_output_path = test_output_path
+        self.regions = regions
+        self.save_label_metrics = save_label_metrics
         self.num_classes = model.num_classes
         self.log_image_every_n_epochs = log_image_every_n_epochs
         self.deep_supervision = deep_supervision
@@ -90,6 +103,41 @@ class SegmentationModule(BaseModule):
 
         if self.deep_supervision:
             self.train_loss = DeepSupervisionLoss(loss=self.train_loss, weights=None)
+
+    def freeze_encoder_params(self, decoder_warmup_epochs: int) -> None:
+        """Freeze the parameters the model's get_group_role calls "encoder" for the whole run."""
+        raw_model = getattr(self.model, "_orig_mod", self.model)
+        assert hasattr(raw_model, "get_group_role"), "freeze_encoder needs a model with get_group_role"
+
+        # Dropout and DropPath still apply noise to frozen modules in train mode
+        frozen_modules = {
+            mod_name
+            for mod_name, _ in raw_model.named_modules()
+            if mod_name and raw_model.get_group_role(mod_name) == "encoder"
+        }
+        stochastic = []
+        for mod_name, mod in raw_model.named_modules():
+            if mod_name not in frozen_modules:
+                continue
+            rate = getattr(mod, "drop_prob", None)
+            if rate is None:
+                rate = getattr(mod, "p", None)
+            if isinstance(rate, (int, float)) and rate > 0:
+                stochastic.append(f"{mod_name} ({type(mod).__name__}, rate={rate})")
+        assert not stochastic, f"freeze_encoder=True needs drop rates of 0 in the encoder, got {stochastic}"
+        # The sawtooth schedule needs an encoder param group, which a frozen encoder does not have
+        assert decoder_warmup_epochs == 0, "freeze_encoder=True requires decoder_warmup_epochs=0"
+
+        n_frozen = 0
+        for name, param in raw_model.named_parameters():
+            if raw_model.get_group_role(clean_param_name(name)) == "encoder":
+                param.requires_grad_(False)
+                n_frozen += param.numel()
+        n_total = sum(p.numel() for p in raw_model.parameters())
+        rank_zero_info(
+            f"Froze the encoder: {n_frozen / 1e6:.1f}M of {n_total / 1e6:.1f}M parameters "
+            f"({100 * n_frozen / n_total:.1f}%) are frozen for the whole run"
+        )
 
     def configure_metrics(self, prefix: str):
         return MetricCollection(
@@ -173,6 +221,7 @@ class SegmentationModule(BaseModule):
             volume_similarity,
         ]
         self.results = {}
+        self.region_results = {}
         return super().on_test_epoch_start()
 
     def test_step(self, batch, batch_idx):
@@ -187,23 +236,35 @@ class SegmentationModule(BaseModule):
 
         src_logits = reverse_preprocessing(logits, batch["properties"])
         src_label = batch["src_label"]
-        self.results[batch["file_path"]] = self.compute_metrics_from_confusion_matrix(src_logits, src_label)
+        cmat = torchmetrics.functional.confusion_matrix(
+            src_logits, src_label.squeeze(1), task="multiclass", num_classes=src_logits.shape[1]
+        )
+        self.results[batch["file_path"]] = self.compute_metrics_from_confusion_matrix(cmat)
+        if self.regions:
+            self.region_results[batch["file_path"]] = self.compute_region_metrics(cmat)
 
     def on_test_epoch_end(self):
+        os.makedirs(os.path.split(self.test_output_path)[0], exist_ok=True)
+        if self.save_label_metrics:
+            save_json(self.with_mean(self.results), self.test_output_path)
+        if self.regions:
+            save_json(self.with_mean(self.region_results), self.test_output_path.replace(".json", "__regions.json"))
+
+    @staticmethod
+    def with_mean(results):
         avg_results = {}
-        first_file = list(self.results.keys())[0]
-        logging.info(f"Test results for {len(self.results)} files:")
-        for label in self.results[first_file].keys():
+        first_file = list(results.keys())[0]
+        logging.info(f"Test results for {len(results)} files:")
+        for label in results[first_file].keys():
             avg_results[label] = {}
-            for metric in self.results[first_file][label].keys():
+            for metric in results[first_file][label].keys():
                 avg_results[label][metric] = round(
-                    np.nanmean([self.results[path][label][metric] for path in self.results]),
+                    np.nanmean([results[path][label][metric] for path in results]),
                     4,
                 )
                 logging.info(f"{label} {metric}: {avg_results[label][metric]}")
-        self.results["mean"] = avg_results
-        os.makedirs(os.path.split(self.test_output_path)[0], exist_ok=True)
-        save_json(self.results, self.test_output_path)
+        results["mean"] = avg_results
+        return results
 
     def predict_step(self, batch, batch_idx):
         x = batch["image"]
@@ -216,12 +277,16 @@ class SegmentationModule(BaseModule):
         src_logits = reverse_preprocessing(logits, batch["properties"])
         return src_logits, batch["properties"]
 
-    def compute_metrics_from_confusion_matrix(self, logits, label):
+    def compute_region_metrics(self, cmat):
         metrics = {}
-        labels = logits.shape[1]
-        cmat = torchmetrics.functional.confusion_matrix(
-            logits, label.squeeze(1), task="multiclass", num_classes=logits.shape[1]
-        )
+        for name, labels in self.regions.items():
+            tp, fp, tn, fn = region_counts(cmat, labels)
+            metrics[name] = {metric.__name__: float(metric(tp, fp, tn, fn)) for metric in self.test_metrics}
+        return metrics
+
+    def compute_metrics_from_confusion_matrix(self, cmat):
+        metrics = {}
+        labels = cmat.shape[0]
         for label in range(labels):
             metrics_for_label = {}
             tp = cmat[label, label]

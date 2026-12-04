@@ -12,11 +12,18 @@ stem: ${checkpoint_run_id}_${load_checkpoint_name}
 
 model:
   net: ${model.seg_net}
-  ckpt_every_n_epoch: 25
+  ckpt_every_n_epoch: 1
+  # Model configs that set these (ResEnc, UNet) override them
+  finetune_lr: 1.5e-4
+  layer_decay: 0.65
 
 lightning:
   data_module: SegDataModule
   lightning_module: SegmentationModule
+  _lightning_module:
+    freeze_encoder: false
+  _trainer:
+    limit_train_batches: ${eval:${training.train_batches_per_epoch_per_device} * ${training.accumulate_grad_batches}}
 
 data:
   data_path: ${oc.env:ASPARAGUS_DATA}/${task}
@@ -33,10 +40,12 @@ training:
   val_batches_per_epoch_per_device: 50
   patch_size: [160, 160, 160]
   seed: ${random:0,1000000}
-  check_val_every_n_epoch: 3
+  check_val_every_n_epoch: 5
   accumulate_grad_batches: 1
   load_decoder: False
   repeat_stem_weights: True
+
+regions:
 
 transforms:
   cpu_tr_transforms: CPU_seg_train_transforms

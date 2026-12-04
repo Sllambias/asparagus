@@ -1,0 +1,16 @@
+# @package _global_
+defaults:
+  - /core/box@
+  - _self_
+checkpoint_run_id:
+load_checkpoint_name: last.ckpt
+test_checkpoint: last
+scheduler: auto
+default_hardware: 1gpu30cpu
+walltime: "09:14:00"
+folds: [0, 1, 2, 3]
+
+segmentation_tasks:
+  - task: 'projects/big_fomo/finetune/segmentation/full/resenc/l/wmhood'
+classification_tasks:
+regression_tasks:

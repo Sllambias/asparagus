@@ -172,6 +172,10 @@ class ClsRegDataModule(TrainingDataModule):
         self.predict_transforms = predict_transforms
         logging.info(f"Using {self.num_workers} workers")
 
+    def train_labels(self) -> list:
+        """The label of every training case. mmap avoids reading the images."""
+        return [int(torch.load(file, map_location="cpu", mmap=True)[1].item()) for file in self.train_split]
+
     def train_dataloader(self):
         sampler = None
         if self.use_random_datasampler:
@@ -183,7 +187,7 @@ class ClsRegDataModule(TrainingDataModule):
             num_workers=self.num_workers,
             batch_size=self.batch_size,
             pin_memory=torch.cuda.is_available(),
-            persistent_workers=True,
+            persistent_workers=self.num_workers > 0,
             drop_last=True,
             shuffle=sampler is None,
             sampler=sampler,
@@ -195,12 +199,14 @@ class ClsRegDataModule(TrainingDataModule):
             sampler = RandomSampler(self.val_dataset, num_samples=999999, replacement=True)
             sampler = DistributedSamplerWrapper(sampler) if dist.is_initialized() else sampler
 
+        workers = self.num_workers // 2
+
         return DataLoader(
             self.val_dataset,
-            num_workers=self.num_workers // 2,
+            num_workers=workers,
             batch_size=self.batch_size,
             pin_memory=torch.cuda.is_available(),
-            persistent_workers=True,
+            persistent_workers=workers > 0,
             drop_last=False,
             sampler=sampler,
             shuffle=False,

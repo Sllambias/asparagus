@@ -1,8 +1,8 @@
 """Integration test for pipeline/run/linear_probe.py components.
 
 Mirrors linear_probe.py's three-phase flow: validate → fit → test.
-LinearProbeModule calls model._encode() internally; only models that implement
-_encode() are supported (ResidualEncoderUNetCLSREG, PrimusCLSREG — not UNetCLSREG).
+LinearProbeModule calls model.encode() internally and requires fusion_mode="concat", so only
+ResidualEncoderUNetCLSREG and PrimusCLSREG are supported (not UNetCLSREG).
 
 batch_size=2 is required: squeeze(-1) in on_before_batch_transfer collapses
 a [B] label tensor to 0-dim when B=1, causing CrossEntropyLoss to fail.
@@ -18,7 +18,7 @@ from asparagus.modules.lightning_modules import LinearProbeModule
 from asparagus.modules.networks.resenc_unet import ResidualEncoderUNetCLSREG
 
 
-def run_linear_probe(model, files, tmp_path, make_trainer, dimensions, out_stem):
+def run_linear_probe(model, files, tmp_path, make_trainer, out_stem):
     """validate → fit → test. Shared by all linear-probe tests."""
 
     data_module = ClsRegDataModule(
@@ -33,7 +33,6 @@ def run_linear_probe(model, files, tmp_path, make_trainer, dimensions, out_stem)
         model=model,
         learning_rates=[0.1, 0.01],
         num_classes=2,
-        dimensions=dimensions,
         test_output_path=str(tmp_path / f"{out_stem}_probe_preds.json"),
         weights=None,
     )
@@ -54,17 +53,17 @@ def test_linear_probe_validate_fit_test(cls_probe_files, tmp_path, make_trainer)
         stride=2,
         kernel_size=3,
         n_blocks_per_stage=(1, 1),
+        fusion_mode="concat",
     )
-    run_linear_probe(model, cls_probe_files, tmp_path, make_trainer, "3D", "resenc_unet3d")
+    run_linear_probe(model, cls_probe_files, tmp_path, make_trainer, "resenc_unet3d")
 
 
 def test_linear_probe_primus_validate_fit_test(cls_probe_files, tmp_path, make_trainer):
     """LinearProbeModule runs all three phases with PrimusCLSREG (3D, requires timm).
-    PrimusCLSREG._encode() returns a tensor; LinearProbeModule.get_features() handles
-    this via `deepest = skips[-1] if isinstance(skips, list) else skips`.
+    PrimusCLSREG.encode() returns a tensor rather than a list of skips; get_features() handles both.
     """
     pytest.importorskip("timm")
-    from asparagus.modules.networks.primus import PrimusCLSREG
+    from asparagus.modules.networks.primus_cls import PrimusCLSREG
 
     model = PrimusCLSREG(
         input_channels=1,
@@ -74,13 +73,14 @@ def test_linear_probe_primus_validate_fit_test(cls_probe_files, tmp_path, make_t
         eva_depth=1,
         eva_numheads=2,
         input_shape=(32, 32, 32),
+        fusion_mode="concat",
     )
-    run_linear_probe(model, cls_probe_files, tmp_path, make_trainer, "3D", "primus3d")
+    run_linear_probe(model, cls_probe_files, tmp_path, make_trainer, "primus3d")
 
 
 def test_linear_probe_resenc_unet_2d_validate_fit_test(cls_probe_files_2d, tmp_path, make_trainer):
     """LinearProbeModule runs all three phases with ResidualEncoderUNetCLSREG in 2D.
-    LinearProbeModule(dimensions="2D") uses AdaptiveAvgPool2d in get_features().
+    get_features() averages over every spatial axis, so 2D needs no extra setting.
     """
     model = ResidualEncoderUNetCLSREG(
         input_channels=1,
@@ -90,5 +90,6 @@ def test_linear_probe_resenc_unet_2d_validate_fit_test(cls_probe_files_2d, tmp_p
         stride=2,
         kernel_size=3,
         n_blocks_per_stage=(1, 1),
+        fusion_mode="concat",
     )
-    run_linear_probe(model, cls_probe_files_2d, tmp_path, make_trainer, "2D", "resenc_unet2d")
+    run_linear_probe(model, cls_probe_files_2d, tmp_path, make_trainer, "resenc_unet2d")

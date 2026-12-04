@@ -14,3 +14,4 @@ plugin_seg_train_n_last_params:
 # Dropout rates (0.0 = no dropout)
 encoder_dropout_rate: 0.0
 decoder_dropout_rate: 0.2
+drop_path_rate: 0.0

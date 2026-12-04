@@ -15,6 +15,8 @@ model:
 lightning:
   data_module: SegDataModule
   lightning_module: SegmentationModule
+  _trainer:
+    limit_train_batches: ${eval:${training.train_batches_per_epoch_per_device} * ${training.accumulate_grad_batches}}
 
 data:
   data_path: ${oc.env:ASPARAGUS_DATA}/${task}

@@ -21,5 +21,6 @@ finetune_optim: AdamW
 finetune_lr: 0.0005
 
 patch_embed_size: 8
-
+weight_decay: 0.04
+adamw_eps: 1e-8
 deep_supervision: False # not supported

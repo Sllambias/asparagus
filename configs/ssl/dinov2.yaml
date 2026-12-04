@@ -1,0 +1,3 @@
+# DINOv2 masks inside the lightning module, not in the transforms
+transforms:
+  masking: False

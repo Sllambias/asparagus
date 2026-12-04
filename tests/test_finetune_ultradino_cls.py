@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 import torch
-from asparagus.functional.lr_scheduling import sawtooth_warmup_cosine_decay_schedule, vit_layer_decay_param_groups
+from asparagus.functional.lr_scheduling import sawtooth_warmup_cosine_decay_schedule
 from asparagus.functional.sampling import class_sampling_weights
 from asparagus.modules.data_modules.training import TableClsRegDataModule
 from asparagus.modules.lightning_modules import ClassificationModule
@@ -175,28 +175,46 @@ def test_finetune_and_test(labelled_pngs, tiny_vit, make_trainer, tmp_path):
     assert labels == {file: int(ga < 259) for file, ga in zip(labelled_pngs["test"], labelled_pngs["ga"][4:])}
 
 
+# lr = 1.0 * 0.5 ** (num_layers - layer), with num_layers = 2 blocks + 1. Biases, norm and layer-scale weights are in
+# the _no_wd groups.
+LAYER_DECAY_LRS = {
+    "encoder_0": 0.125,
+    "encoder_0_no_wd": 0.125,
+    "encoder_1": 0.25,
+    "encoder_1_no_wd": 0.25,
+    "encoder_2": 0.5,
+    "encoder_2_no_wd": 0.5,
+    "encoder_3_no_wd": 1.0,
+    "decoder_3": 1.0,
+    "decoder_3_no_wd": 1.0,
+}
+
+
 def test_layer_decay_groups_the_vit_by_depth(tiny_vit):
     model = DINOv2CLSREG(output_channels=2, num_register_tokens=2, layer_scale_init=1e-5, cls_pos_embed=True, **tiny_vit)
-    module = ClassificationModule(model=model, compile_mode="default")
-    groups = vit_layer_decay_param_groups(module.named_parameters(), learning_rate=1.0, layer_decay=0.5)
+    module = ClassificationModule(model=model, compile_mode="default", learning_rate=1.0, layer_decay=0.5, weight_decay=0.1)
+    groups = module.build_optimizer_param_groups()
 
-    names = ["encoder_layer_0", "encoder_layer_1", "encoder_layer_2", "encoder_layer_3", "decoder"]
-    assert [group["name"] for group in groups] == names
-    assert [group["lr"] for group in groups] == [0.125, 0.25, 0.5, 1.0, 1.0]
+    assert {group["name"]: group["lr"] for group in groups} == LAYER_DECAY_LRS
+    for group in groups:
+        assert group["weight_decay"] == (0.0 if group["name"].endswith("_no_wd") else 0.1), group["name"]
     group_names = {}
     for group in groups:
         for param in group["params"]:
             group_names[id(param)] = group["name"]
     backbone = model.teacher_backbone
-    assert group_names[id(backbone.vit.patch_embedding.patch_embeddings.weight)] == "encoder_layer_0"
-    assert group_names[id(backbone.vit.patch_embedding.position_embeddings)] == "encoder_layer_0"
-    assert group_names[id(backbone.vit.cls_token)] == "encoder_layer_0"
-    assert group_names[id(backbone.cls_pos_embed)] == "encoder_layer_0"
-    assert group_names[id(backbone.register_tokens)] == "encoder_layer_0"
-    assert group_names[id(backbone.vit.blocks[0].attn.qkv.weight)] == "encoder_layer_1"
-    assert group_names[id(backbone.vit.blocks[1].ls2.gamma)] == "encoder_layer_2"
-    assert group_names[id(backbone.vit.norm.weight)] == "encoder_layer_3"
-    assert group_names[id(model.decoder[1].weight)] == "decoder"
+    assert group_names[id(backbone.vit.patch_embedding.patch_embeddings.weight)] == "encoder_0"
+    assert group_names[id(backbone.vit.patch_embedding.patch_embeddings.bias)] == "encoder_0_no_wd"
+    assert group_names[id(backbone.vit.patch_embedding.position_embeddings)] == "encoder_0"
+    assert group_names[id(backbone.vit.cls_token)] == "encoder_0"
+    assert group_names[id(backbone.cls_pos_embed)] == "encoder_0"
+    assert group_names[id(backbone.register_tokens)] == "encoder_0"
+    assert group_names[id(backbone.vit.blocks[0].attn.qkv.weight)] == "encoder_1"
+    assert group_names[id(backbone.vit.blocks[0].norm1.weight)] == "encoder_1_no_wd"
+    assert group_names[id(backbone.vit.blocks[1].ls2.gamma)] == "encoder_2_no_wd"
+    assert group_names[id(backbone.vit.norm.weight)] == "encoder_3_no_wd"
+    assert group_names[id(model.decoder[1].weight)] == "decoder_3"
+    assert group_names[id(model.decoder[1].bias)] == "decoder_3_no_wd"
     # Every trainable parameter is in one group, and the frozen mask token and MONAI head are in none
     trainable = [param for param in model.parameters() if param.requires_grad]
     assert sum(len(group["params"]) for group in groups) == len(trainable)
@@ -204,9 +222,8 @@ def test_layer_decay_groups_the_vit_by_depth(tiny_vit):
 
 
 def test_encoder_layers_stay_frozen_while_the_decoder_warms_up(tiny_vit):
-    module = ClassificationModule(model=DINOv2CLSREG(output_channels=2, **tiny_vit))
-    groups = vit_layer_decay_param_groups(module.named_parameters(), learning_rate=1.0, layer_decay=0.5)
-    optimizer = torch.optim.AdamW(groups)
+    module = ClassificationModule(model=DINOv2CLSREG(output_channels=2, **tiny_vit), learning_rate=1.0, layer_decay=0.5)
+    optimizer = torch.optim.AdamW(module.build_optimizer_param_groups())
     scheduler = sawtooth_warmup_cosine_decay_schedule(
         optimizer,
         decoder_warmup_epochs=1,
@@ -215,37 +232,31 @@ def test_encoder_layers_stay_frozen_while_the_decoder_warms_up(tiny_vit):
         cosine_period_ratio=1,
         max_epochs=4,
     )
+    names = [group["name"] for group in optimizer.param_groups]
+    base_lrs = [LAYER_DECAY_LRS[name] for name in names]
+    is_decoder = [name.startswith("decoder") for name in names]
     lrs = []
     for _ in range(40):
         lrs.append([group["lr"] for group in optimizer.param_groups])
         optimizer.step()
         scheduler.step()
 
-    base_lrs = [0.125, 0.25, 0.5, 1.0, 1.0]
     for step in range(10):
-        assert lrs[step][:4] == [0.0] * 4
-        assert lrs[step][4] == pytest.approx(0.999 * step / 10 + 0.001)
+        for lr, decoder in zip(lrs[step], is_decoder):
+            assert lr == (pytest.approx(0.999 * step / 10 + 0.001) if decoder else 0.0)
     # After the head-only phase the layers keep their ratios through the warmup and the cosine decay
+    decoder_index = is_decoder.index(True)
     for step in [10, 15, 20, 30]:
-        assert lrs[step] == pytest.approx([lrs[step][4] * base_lr for base_lr in base_lrs])
+        assert lrs[step] == pytest.approx([lrs[step][decoder_index] * base_lr for base_lr in base_lrs])
     assert lrs[20] == pytest.approx(base_lrs)
 
 
 @pytest.mark.parametrize(
     "layer_decay, group_lrs",
     [
-        # The default keeps one encoder and one decoder group
-        (None, {"encoder": 1e-3, "decoder": 1e-3}),
-        (
-            0.5,
-            {
-                "encoder_layer_0": 1e-3 * 0.5**3,
-                "encoder_layer_1": 1e-3 * 0.5**2,
-                "encoder_layer_2": 1e-3 * 0.5,
-                "encoder_layer_3": 1e-3,
-                "decoder": 1e-3,
-            },
-        ),
+        # The default keeps one encoder and one decoder group, each split by weight decay
+        (None, {"encoder": 1e-3, "encoder_no_wd": 1e-3, "decoder": 1e-3, "decoder_no_wd": 1e-3}),
+        (0.5, {name: 1e-3 * lr for name, lr in LAYER_DECAY_LRS.items()}),
     ],
 )
 def test_finetune_with_layer_decay(labelled_pngs, tiny_vit, make_trainer, tmp_path, layer_decay, group_lrs):

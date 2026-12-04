@@ -32,13 +32,22 @@ class Recorder:
         self.log["calls"].append({"call": self.name, "args": list(args), "kwargs": kwargs})
         return Recorder(f"{self.name}()", self.log)
 
+    def __fspath__(self):
+        # The attentive probe prints the file name of its best checkpoint
+        return f"<{self.name}>"
+
+    def __float__(self):
+        # and that checkpoint's score
+        return 0.0
+
 
 def make_builder(name, log):
     """A stand-in for a class or factory the script calls directly."""
 
     def build(*args, **kwargs):
         if name == "ModelCheckpoint":
-            built_name = f"ModelCheckpoint[{kwargs['filename']}]"
+            # Without a filename, the callback only writes last.ckpt (save_last)
+            built_name = f"ModelCheckpoint[{kwargs.get('filename', 'last')}]"
         else:
             built_name = name
         log["built"].setdefault(built_name, []).append({"args": list(args), "kwargs": kwargs})
@@ -147,6 +156,9 @@ def run_script(script, overrides, monkeypatch):
             "TQDMProgressBar",
             "LearningRateMonitor",
             "LinearProbeModule",
+            "AttentiveProbeModule",
+            "balanced_pos_weight",
+            "head_state_dict",
             "load_checkpoint_state_dict",
             "CPU_clsreg_val_test_transforms_crop",
             "CPU_seg_test_transforms",
@@ -180,15 +192,17 @@ def training_overrides(*extra):
 @pytest.mark.parametrize(
     ("script", "extra_overrides"),
     [
-        ("pretrain", []),
+        # A pretraining config picks its SSL method, which sets transforms.masking
+        ("pretrain", ["+ssl@_global_=mae"]),
         ("train_cls", []),
         ("train_reg", []),
         ("train_seg", []),
-        # The finetune and linear probe defaults leave the test split to the task config.
+        # The finetune and probe defaults leave the test split to the task config.
         ("finetune_cls", ["data.test_split=TEST_75_15_10"]),
         ("finetune_reg", ["data.test_split=TEST_75_15_10"]),
         ("finetune_seg", ["data.test_split=TEST_40_10_50"]),
         ("linear_probe", ["data.test_split=TEST_75_15_10"]),
+        ("attentive_probe", ["data.test_split=TEST_75_15_10"]),
     ],
 )
 def test_training_entry_point(script, extra_overrides, entry_point_env, monkeypatch):

@@ -14,6 +14,7 @@ from .pretrain import (
 )
 from .train import (
     CPU_clsreg_train_transforms_crop,
+    CPU_clsreg_train_transforms_crop_mirror,
     CPU_clsreg_val_test_transforms_crop,
     CPU_CT_C0_clsreg_train_transforms_crop,
     CPU_CT_C0_clsreg_val_test_transforms_crop,
@@ -27,6 +28,7 @@ from .train import (
 __all__ = [
     "none",
     "CPU_clsreg_train_transforms_crop",
+    "CPU_clsreg_train_transforms_crop_mirror",
     "CPU_clsreg_val_test_transforms_crop",
     "CPU_CT_C0_clsreg_train_transforms_crop",
     "CPU_CT_C0_clsreg_val_test_transforms_crop",

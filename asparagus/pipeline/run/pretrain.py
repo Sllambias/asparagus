@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from hydra.core.hydra_config import HydraConfig
 from hydra.core.plugins import Plugins
 from lightning.pytorch.callbacks import LearningRateMonitor, ModelCheckpoint, ModelSummary, TQDMProgressBar
+from lightning.pytorch.utilities import rank_zero_info
 from omegaconf import DictConfig, OmegaConf
 
 load_dotenv()
@@ -36,7 +37,7 @@ def main(cfg: DictConfig) -> None:
     assert cfg.task is not None, "No task set. Pass task=<task name> or set it in the config."
     # The default strategy keeps a file open per tensor in every prefetched batch, which runs past ulimit -n
     torch.multiprocessing.set_sharing_strategy("file_system")
-    print(f"{OmegaConf.to_yaml(cfg)}\n Version: {cfg.run_id}\n Run dir: {HydraConfig.get().run.dir}\n")
+    rank_zero_info(f"{OmegaConf.to_yaml(cfg)}\n Version: {cfg.run_id}\n Run dir: {HydraConfig.get().run.dir}\n")
     logging_safe_cfg = OmegaConf.to_container(cfg, resolve=True, throw_on_missing=True)
     file_store, path_store, version_store = prepare_standard_experiment(cfg)
     pl.seed_everything(seed=cfg.training.seed, workers=True)
@@ -61,12 +62,11 @@ def main(cfg: DictConfig) -> None:
         TQDMProgressBar(refresh_rate=cfg.logger.log_every_n_steps),
         ModelCheckpoint(
             dirpath=path_store.ckpt_save_dir,
-            every_n_epochs=cfg.model.ckpt_every_n_epoch,
-            save_top_k=1,
-            filename="last",
-            enable_version_counter=False,
+            save_top_k=0,
+            save_last=True,
             # Otherwise Lightning saves only after validation when check_val_every_n_epoch != 1, so never without validation
             save_on_train_epoch_end=True,
+            enable_version_counter=False,
         ),
         ModelSummary(max_depth=3),
         LearningRateMonitor(logging_interval="epoch", log_momentum=True),
@@ -78,20 +78,22 @@ def main(cfg: DictConfig) -> None:
     cpu_tr_transforms = fast_instantiate(
         cfg.transforms._cpu_tr_transforms,
         patch_size=cfg.training.patch_size,
+        normalize=cfg.transforms.normalize,
     )
     cpu_val_transforms = fast_instantiate(
         cfg.transforms._cpu_val_transforms,
         patch_size=cfg.training.patch_size,
+        normalize=cfg.transforms.normalize,
     )
     gpu_tr_transforms = fast_instantiate(
         cfg.transforms._gpu_tr_transforms,
-        cfg.transforms.masking,
+        masking=cfg.transforms.masking,
         ndim=len(cfg.training.patch_size),
         mask_ratio=cfg.training.mask_ratio,
     )
     gpu_val_transforms = fast_instantiate(
         cfg.transforms._gpu_val_transforms,
-        cfg.transforms.masking,
+        masking=cfg.transforms.masking,
         mask_ratio=cfg.training.mask_ratio,
     )
 

@@ -95,7 +95,6 @@ def main(cfg: DictConfig) -> None:
         path_store,
         loggers,
         [last_ckpt_callback, best_ckpt_callback, *monitoring_callbacks],
-        limit_train_batches=cfg.training.train_batches_per_epoch_per_device,
         limit_val_batches=cfg.training.val_batches_per_epoch_per_device,
         use_distributed_sampler=False,
     )

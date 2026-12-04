@@ -52,7 +52,7 @@ def test_train_reg_resenc_unet_fit_and_test(reg_files, tmp_path, make_trainer):
 def test_train_reg_primus_fit_and_test(reg_files, tmp_path, make_trainer):
     """RegressionModule fits then tests with PrimusCLSREG (3D, requires timm)."""
     pytest.importorskip("timm")
-    from asparagus.modules.networks.primus import PrimusCLSREG
+    from asparagus.modules.networks.primus_cls import PrimusCLSREG
 
     model = PrimusCLSREG(
         input_channels=1,
@@ -75,7 +75,7 @@ def test_train_reg_unet_2d_fit_and_test(reg_files_2d, tmp_path, make_trainer):
 def test_primus_clsreg_early_fusion_runs_transformer():
     """PrimusCLSREG sends early-fused input through the Eva transformer, not just the patch embedding."""
     pytest.importorskip("timm")
-    from asparagus.modules.networks.primus import PrimusCLSREG
+    from asparagus.modules.networks.primus_cls import PrimusCLSREG
 
     model = PrimusCLSREG(
         input_channels=2,
@@ -87,7 +87,7 @@ def test_primus_clsreg_early_fusion_runs_transformer():
         input_shape=(32, 32, 32),
     )
     model(torch.randn(1, 2, 32, 32, 32)).sum().backward()
-    assert all(param.grad is not None for param in model.eva.parameters())
+    assert all(param.grad is not None for param in model.encoder_eva.parameters())
 
 
 @pytest.mark.parametrize("config_name", ["default_train_cls", "default_train_reg"])

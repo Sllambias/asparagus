@@ -1,0 +1,20 @@
+# @package _global_
+defaults:
+  - /core/box@
+  - _self_
+
+checkpoint_run_id:
+load_checkpoint_name: last.ckpt
+scheduler: auto
+default_hardware: 1gpu40cpu
+walltime: "3-00:00:00"
+folds: [0, 1, 2, 3, 4]
+
+segmentation_tasks:
+  - task: 'projects/datapaper/finetune/resenc_atlas_fewshot'
+  - task: 'projects/datapaper/finetune/resenc_cerebrum_fewshot'
+  - task: 'projects/datapaper/finetune/resenc_isles_fewshot'
+  - task: 'projects/datapaper/finetune/resenc_sbm_fewshot'
+  - task: 'projects/datapaper/finetune/resenc_wmh_fewshot'
+classification_tasks:
+regression_tasks:

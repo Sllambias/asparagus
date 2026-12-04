@@ -1,0 +1,14 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/segmentation/full/primus/l/wmhood
+  - _self_
+
+hardware:
+  compile_mode: null
+
+model:
+  drop_path_rate: 0.0
+
+lightning:
+  _lightning_module:
+    freeze_encoder: true

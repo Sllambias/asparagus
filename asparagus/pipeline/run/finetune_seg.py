@@ -95,6 +95,7 @@ def main(cfg: DictConfig) -> None:
         test_output_path=test_output_path(cfg, path_store, cfg.test_checkpoint),
         load_decoder=cfg.training.load_decoder,
         repeat_stem_weights=cfg.training.repeat_stem_weights,
+        regions=cfg.regions,
     )
 
     trainer = build_trainer(
@@ -102,7 +103,6 @@ def main(cfg: DictConfig) -> None:
         path_store,
         loggers,
         [last_ckpt_callback, best_ckpt_callback, *monitoring_callbacks],
-        limit_train_batches=cfg.training.train_batches_per_epoch_per_device,
         limit_val_batches=cfg.training.val_batches_per_epoch_per_device,
         use_distributed_sampler=False,
     )
@@ -110,6 +110,7 @@ def main(cfg: DictConfig) -> None:
     trainer.fit(
         model=model_module,
         datamodule=data_module,
+        ckpt_path="last",
     )
 
     model_module.model.apply(set_params_to_zero)

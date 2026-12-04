@@ -9,7 +9,7 @@ Covers: unet_tiny 3D, ResidualEncoderUNet 3D, unet_tiny 2D.
 import torch
 from asparagus.modules.data_modules.training import SegDataModule
 from asparagus.modules.lightning_modules import SegmentationModule
-from asparagus.modules.networks.primus import primus_debug
+from asparagus.modules.networks.primus_seg import primus_seg_debug
 from asparagus.modules.networks.resenc_unet import resenc_unet_debug
 from asparagus.modules.networks.unet import unet_tiny
 from asparagus.modules.transforms.presets import CPU_seg_train_transforms, GPU_all_train_transforms
@@ -28,11 +28,11 @@ def make_seg_data_module(files):
 
 
 def test_finetune_seg_primus_fit(seg_files, make_trainer):
-    """SegmentationModule fits with a tiny ResidualEncoderUNet on 3D synthetic data."""
-    model = primus_debug(
+    """SegmentationModule fits with a tiny PrimusSEG on 3D synthetic data."""
+    model = primus_seg_debug(
         input_channels=1,
         output_channels=2,
-        input_shape=[32, 32, 32],
+        patch_size=[32, 32, 32],
     )
     module = SegmentationModule(
         model=model,

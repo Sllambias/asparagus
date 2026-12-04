@@ -37,6 +37,8 @@
             160
           ],
           "model": "<model._seg_net>",
+          "regions": null,
+          "save_label_metrics": true,
           "test_output_path": "<tmp>/models/EntryPointTask/unet_tiny__3D/script=train_seg/root=base__stem=None/leaf=default_train_seg__clargs=training.seed=0/split_40_10_50__fold=0/run_id=1001/predictions/EntryPointTask__TEST_40_10_50__best.json",
           "weights": "<load_checkpoint_state_dict>"
         }
@@ -91,8 +93,11 @@
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.SegmentationModule",
+      "adamw_eps": 1e-08,
       "compile_mode": "default",
-      "warmup_epochs": 25
+      "layer_decay": null,
+      "warmup_epochs": 25,
+      "weight_decay": 3e-05
     },
     "lightning._trainer": {
       "_target_": "lightning.Trainer",
@@ -101,6 +106,7 @@
       "default_root_dir": ".",
       "devices": 1,
       "enable_progress_bar": true,
+      "limit_train_batches": 250,
       "num_nodes": 1,
       "precision": "bf16-mixed",
       "strategy": "auto"

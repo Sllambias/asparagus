@@ -11,6 +11,7 @@ def dinov2(
     global_view_size: Union[Tuple[int, int], Tuple[int, int, int]],
     local_view_size: Union[Tuple[int, int], Tuple[int, int, int]],
     patch_size: Optional[List[int]] = None,  # unused, passed by the pretrain pipeline
+    normalize: bool = True,  # unused, DINOv2Augmentation normalises with its own mean and std
     **kwargs: Any,
 ) -> DINOv2Augmentation:
     """The official DINOv2 augmentation. The other arguments go to DINOv2Augmentation."""

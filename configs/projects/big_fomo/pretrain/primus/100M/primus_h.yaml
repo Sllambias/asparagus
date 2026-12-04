@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - /default_pretrain
+  - /model/primus_h@model
+  - /hardware/4nodes8gpus@hardware
+  - /ssl/primus_mae@
+  - _self_
+
+task: PT903_FOMO3M
+root: scaling
+stem: pretrain
+
+checkpoint_run_id:
+
+training:
+  batch_size: 4
+  max_samples: 100_000_000

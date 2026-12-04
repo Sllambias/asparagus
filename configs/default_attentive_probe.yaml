@@ -1,0 +1,34 @@
+# Attentive probing after NeuroVFM's train/config/mil.yaml
+defaults:
+  - default_linear_probe
+  - _self_
+
+lightning:
+  lightning_module: AttentiveProbeModule
+
+training:
+  epochs: 50
+  batch_size: 4
+  check_val_every_n_epoch: 1
+  accumulate_grad_batches: 1
+  gradient_clip_val: 1.0
+  save_last_checkpoint: true
+  probing:
+    pooler_kwargs:
+      hidden_dim: 512
+      mlp_hidden_dims: [384]
+      drop_rate: 0.0
+      use_norm: false
+      use_output_bias_scale: true
+      init_std: 0.02
+    learning_rates: [5e-4]
+    optimizer:
+      betas: [0.9, 0.999]
+      eps: 1.0e-8
+      weight_decay: 0.05
+      warmup_fraction: 0.1
+      start_lr: 1.0e-4
+      final_lr: 1.0e-6
+      num_cycles: 0.5
+      ipe_scale: 1.25
+    layers: null

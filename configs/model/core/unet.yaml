@@ -26,6 +26,10 @@ finetune_optim: SGD
 finetune_lr: 1e-3
 
 weight_decay: 3e-5
+adamw_eps: 1e-8
+nesterov: True
+momentum: 0.99
+layer_decay: null
 patch_embed_size: 4
 
 use_skip_connections: True

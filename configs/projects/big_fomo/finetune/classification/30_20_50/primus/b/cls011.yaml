@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/b@
+  - _self_
+
+task: CLS011_AD_MCI_CN_COMBINED
+
+data:
+  train_split: split_30_20_50
+  test_split: TEST_30_20_50

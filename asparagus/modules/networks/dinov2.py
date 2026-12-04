@@ -1,4 +1,5 @@
 import math
+import re
 import torch
 from asparagus.modules.networks.vision_transformer import MaskedVisionTransformer
 from functools import partial
@@ -281,6 +282,39 @@ class DINOv2CLSREG(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.decoder(self.teacher_backbone(x)[:, 0])
+
+    @property
+    # Used by layer-wise lr decay
+    def num_layers(self) -> int:
+        """The embeddings and tokens, then one layer per block. The final norm and the head are at num_layers."""
+        return len(self.teacher_backbone.vit.blocks) + 1
+
+    # Used by layer-wise lr decay
+    def get_layer_id(self, param_name: str) -> int:
+        """0 for the embeddings and tokens, i + 1 for block i, and num_layers for the final norm and the head."""
+        block = re.match(r"^teacher_backbone\.vit\.blocks\.(\d+)\.", param_name)
+        if block is not None:
+            return int(block.group(1)) + 1
+        if param_name.startswith("decoder.") or param_name.startswith("teacher_backbone.vit.norm."):
+            return self.num_layers
+        embeddings = (
+            "teacher_backbone.vit.patch_embedding.",
+            "teacher_backbone.vit.cls_token",
+            "teacher_backbone.cls_pos_embed",
+            "teacher_backbone.register_tokens",
+        )
+        if param_name.startswith(embeddings):
+            return 0
+        raise ValueError(f"{param_name} is in neither a ViT layer nor the head")
+
+    # Used by layer-wise lr decay and the decoder warmup
+    def get_group_role(self, param_name: str) -> str:
+        return "decoder" if param_name.startswith("decoder.") else "encoder"
+
+    def no_weight_decay(self) -> set:
+        """None beyond the biases and the norm and layer-scale weights, which never get weight decay. The tokens and
+        position embeddings keep it, as in the DINOv2 pretraining."""
+        return set()
 
 
 def vit_test(input_channels=1, img_size=(1, 1, 1), patch_size=(0, 0, 0), hidden_size=120):

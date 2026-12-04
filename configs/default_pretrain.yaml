@@ -9,7 +9,6 @@ stem:
 
 model:
   net: ${model.pretrain_net}
-  ckpt_every_n_epoch: 5
 
 lightning:
   data_module: PretrainDataModule
@@ -40,7 +39,6 @@ transforms:
   cpu_val_transforms: pretrain_CPU_val_transforms
   gpu_tr_transforms: pretrain_GPU_train_transforms
   gpu_val_transforms: pretrain_GPU_val_transforms
-  masking: True
   normalize: True
 
 logger:
@@ -49,7 +47,7 @@ logger:
   wandb_entity: ${oc.env:WANDB_ENTITY, "team-asparagus"}
   wandb_project: Pretrain
   mlflow_logging: False
-  log_every_n_steps: 250
+  log_every_n_steps: 50
   log_images_every_n_epoch: 5
   log_to_stdout: False
 

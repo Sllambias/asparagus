@@ -1,0 +1,7 @@
+accelerator: "auto"
+num_nodes: 8
+num_devices: 4
+num_workers: 64
+precision: "bf16-mixed"
+strategy: "auto"
+compile_mode: "default"

@@ -16,17 +16,17 @@ from gardening_tools.modules.transforms.spatial import Torch_Spatial
 from torchvision import transforms
 
 
-def CPU_val_transforms(patch_size):
+def CPU_val_transforms(patch_size, normalize=True):
     return transforms.Compose(
         [
-            Torch_Normalize(normalize=True),
+            Torch_Normalize(normalize=normalize),
             Torch_Pad(patch_size=patch_size),
             Torch_Crop(patch_size=patch_size, p_oversample_foreground=0.0),
         ]
     )
 
 
-def CPU_train_transforms(patch_size):
+def CPU_train_transforms(patch_size, normalize=True):
     p_rot_all_channel = 0.2
     p_scale_all_channel = 0.2
 
@@ -37,7 +37,7 @@ def CPU_train_transforms(patch_size):
 
     return transforms.Compose(
         [
-            Torch_Normalize(normalize=True),
+            Torch_Normalize(normalize=normalize),
             Torch_Pad(patch_size=pre_aug_patch_size),
             Torch_Crop(patch_size=pre_aug_patch_size, p_oversample_foreground=0.0),
             Torch_Spatial(

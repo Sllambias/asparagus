@@ -1,0 +1,3 @@
+# Masked image modeling with the mask applied by the transforms (ResEnc, UNet)
+transforms:
+  masking: True

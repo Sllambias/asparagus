@@ -33,9 +33,10 @@ class SelfSupervisedModule(BaseModule):
         mlflow_logging: bool = False,
         log_every_n_steps: int = 50,
         weight_decay: float = 3e-5,
-        layer_decay: Optional[float] = None,
+        adamw_eps: float = 1e-8,
         nesterov: bool = True,
         momentum: float = 0.99,
+        layer_decay: Optional[float] = None,
         weights: dict = None,
     ):
         super().__init__(
@@ -49,9 +50,10 @@ class SelfSupervisedModule(BaseModule):
             val_transforms=val_transforms,
             test_transforms=test_transforms,
             weight_decay=weight_decay,
-            layer_decay=layer_decay,
+            adamw_eps=adamw_eps,
             nesterov=nesterov,
             momentum=momentum,
+            layer_decay=layer_decay,
             weights=weights,
         )
 
@@ -69,39 +71,82 @@ class SelfSupervisedModule(BaseModule):
     def training_step(self, batch: Dict[str, Any], batch_idx: int) -> torch.Tensor:
         x, y = batch["image"], batch["label"]
 
-        mask = batch.get("mask", None)
-        pred, encoder_features = self.forward_with_features(x)
-        loss = self.rec_loss_fn(pred, y, mask)
+        pred, encoder_features, mask, target, target_stats = self.reconstruct(x, y, batch.get("mask", None))
+        loss = self.rec_loss_fn(pred, target, mask)
 
         # Checking the loss waits for the GPU, so only do it on logging steps
         if self.global_step % self.log_every_n_steps == 0:
             assert torch.isfinite(loss), "Reconstruction loss is not finite"
 
-        self.log_train_metrics(batch, pred, encoder_features, loss)
+        self.log_train_metrics(batch, pred, target, mask, encoder_features, loss)
         if batch_idx == 0 and self.current_epoch % self.log_images_every_n_epoch == 0:
-            self.log_images(x, y, pred, mask, stage="train")
+            self.log_images(x, y, pred, mask, target_stats, stage="train")
 
         return loss
 
     def validation_step(self, batch: Dict[str, Any], batch_idx: int) -> None:
         x, y = batch["image"], batch["label"]
 
-        mask = batch.get("mask", None)
-        pred, encoder_features = self.forward_with_features(x)
-        loss = self.rec_loss_fn(pred, y, mask)
+        if getattr(self.model, "model_will_mask", False):
+            # timm's Eva only drops patches in train mode
+            self.model.encoder_eva.patch_drop.train()
+        pred, encoder_features, mask, target, target_stats = self.reconstruct(x, y, batch.get("mask", None))
+        loss = self.rec_loss_fn(pred, target, mask)
 
-        self.log_val_metrics(batch, pred, encoder_features, loss)
+        # Checking the loss waits for the GPU, so only do it on logging steps
+        if self.global_step % self.log_every_n_steps == 0:
+            assert torch.isfinite(loss), "Reconstruction loss is not finite"
+
+        self.log_val_metrics(batch, pred, target, mask, encoder_features, loss)
         if batch_idx == 0:
-            self.log_images(x, y, pred, mask, stage="val")
+            self.log_images(x, y, pred, mask, target_stats, stage="val")
+
+    def reconstruct(self, x, y, mask):
+        """Predictions, encoder features, mask, loss target and target mean/var (or None).
+
+        Only PrimusMAE masks internally and predicts patches; other models default to neither.
+        """
+        if getattr(self.model, "model_will_mask", False):
+            pred, encoder_features, mask = self.forward_with_features(x, ret_mask=True)
+        else:
+            pred, encoder_features = self.forward_with_features(x)
+
+        target_stats = None
+        if getattr(self.model, "patch_level_loss", False):
+            y = self.model.patchify(y)
+            if self.model.norm_pix_loss:
+                y, y_mean, y_var = self.model.normalize_target(y)
+                target_stats = (y_mean, y_var)
+        return pred, encoder_features, mask, y, target_stats
+
+    def to_image_space(self, x, pred, mask, target_stats):
+        """Undo patchify and target normalisation, for visualisation."""
+        if not getattr(self.model, "patch_level_loss", False):
+            return pred, mask
+        if target_stats is not None:
+            pred = self.model.denormalize_pred(pred, *target_stats)
+        return self.model.unpatchify(pred), self.model.restore_mask(mask, x.shape[2:])
 
     def log_train_metrics(
-        self, batch: Dict[str, Any], pred: torch.Tensor, encoder_features: List[torch.Tensor], loss: torch.Tensor
+        self,
+        batch: Dict[str, Any],
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        mask: Optional[torch.Tensor],
+        encoder_features: List[torch.Tensor],
+        loss: torch.Tensor,
     ) -> None:
         # No sync_dist: syncing a per-step value costs a cross-GPU reduce at every step
         self.log("train/loss", loss, on_step=True, sync_dist=False, batch_size=self.trainer.datamodule.batch_size)
 
     def log_val_metrics(
-        self, batch: Dict[str, Any], pred: torch.Tensor, encoder_features: List[torch.Tensor], loss: torch.Tensor
+        self,
+        batch: Dict[str, Any],
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        mask: Optional[torch.Tensor],
+        encoder_features: List[torch.Tensor],
+        loss: torch.Tensor,
     ) -> None:
         self.log(
             "val/loss",
@@ -114,13 +159,24 @@ class SelfSupervisedModule(BaseModule):
 
     @torch.no_grad()
     def log_images(
-        self, x: torch.Tensor, y: torch.Tensor, pred: torch.Tensor, mask: Optional[torch.Tensor], stage: str
+        self,
+        x: torch.Tensor,
+        y: torch.Tensor,
+        pred: torch.Tensor,
+        mask: Optional[torch.Tensor],
+        target_stats: Optional[tuple],
+        stage: str,
     ) -> None:
         if not self.trainer.is_global_zero:
             return
+        pred, mask = self.to_image_space(x, pred, mask, target_stats)
         images, error_images = create_ssl_visualizations(x, y, pred, mask, self.current_epoch)
         log_images_to_logger(self.trainer.loggers, images, step=self.global_step, prefix=f"images/{stage}")
         log_images_to_logger(self.trainer.loggers, error_images, step=self.global_step, prefix=f"images/{stage}_error")
+
+    def on_train_batch_end(self, outputs, batch, batch_idx):
+        if self.current_epoch == 0 and batch_idx == 50 and self.global_rank == 0 and torch.cuda.is_available():
+            print(f"VRAM after 50 batches: {perf_metrics.vram_usage()}")
 
     def format_metrics(self, stage: str, metric_groups: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
         """
@@ -143,16 +199,22 @@ class SelfSupervisedModuleExtendedLogging(SelfSupervisedModule):
     """SelfSupervisedModule that also logs feature, masking, distribution and stability metrics."""
 
     def log_train_metrics(
-        self, batch: Dict[str, Any], pred: torch.Tensor, encoder_features: List[torch.Tensor], loss: torch.Tensor
+        self,
+        batch: Dict[str, Any],
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        mask: Optional[torch.Tensor],
+        encoder_features: List[torch.Tensor],
+        loss: torch.Tensor,
     ) -> None:
-        super().log_train_metrics(batch, pred, encoder_features, loss)
+        super().log_train_metrics(batch, pred, target, mask, encoder_features, loss)
         if self.global_step % self.log_every_n_steps != 0:  # dont compute if not being logged...
             return
 
-        x, y, mask = batch["image"], batch["label"], batch.get("mask", None)
+        x = batch["image"]
         with torch.no_grad():
             metrics = {
-                "loss": loss_metrics.compute_train(loss, pred, y, mask, self.rec_loss_fn.loss_fn),
+                "loss": loss_metrics.compute_train(loss, pred, target, mask, self.rec_loss_fn.loss_fn),
                 "features": feat_metrics.compute_train(encoder_features),
                 "masking": masking.compute(mask, x),
                 "performance": perf_metrics.compute(batch.get("transforms_applied", None), x.shape[0]),
@@ -165,16 +227,24 @@ class SelfSupervisedModuleExtendedLogging(SelfSupervisedModule):
         )
 
     def log_val_metrics(
-        self, batch: Dict[str, Any], pred: torch.Tensor, encoder_features: List[torch.Tensor], loss: torch.Tensor
+        self,
+        batch: Dict[str, Any],
+        pred: torch.Tensor,
+        target: torch.Tensor,
+        mask: Optional[torch.Tensor],
+        encoder_features: List[torch.Tensor],
+        loss: torch.Tensor,
     ) -> None:
-        super().log_val_metrics(batch, pred, encoder_features, loss)
+        super().log_val_metrics(batch, pred, target, mask, encoder_features, loss)
 
-        x, y, mask = batch["image"], batch["label"], batch.get("mask", None)
+        x = batch["image"]
+        # Reconstruction metrics need image-shaped predictions, not patches
+        reconstruction = {} if getattr(self.model, "patch_level_loss", False) else recon_metrics.compute(pred, target, mask)
         metrics = {
-            "loss": loss_metrics.compute_val(loss, pred, y, mask, self.rec_loss_fn.loss_fn),
+            "loss": loss_metrics.compute_val(loss, pred, target, mask, self.rec_loss_fn.loss_fn),
             "features": feat_metrics.compute_val(encoder_features, self.model),
-            "distribution": dist_metrics.compute(x, pred, y, encoder_features),
-            "reconstruction": recon_metrics.compute(pred, y, mask),
+            "distribution": dist_metrics.compute(x, pred, target, encoder_features),
+            "reconstruction": reconstruction,
         }
         self.log_dict(
             self.format_metrics("val", metrics),

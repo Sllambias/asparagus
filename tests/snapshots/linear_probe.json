@@ -1,17 +1,5 @@
 {
   "built": {
-    "CPU_clsreg_val_test_transforms_crop": [
-      {
-        "args": [],
-        "kwargs": {
-          "target_size": [
-            160,
-            160,
-            160
-          ]
-        }
-      }
-    ],
     "LearningRateMonitor": [
       {
         "args": [],
@@ -25,7 +13,6 @@
       {
         "args": [],
         "kwargs": {
-          "dimensions": "3D",
           "learning_rates": [
             5e-05,
             0.0001,
@@ -52,6 +39,18 @@
         }
       }
     ],
+    "ModelCheckpoint[last]": [
+      {
+        "args": [],
+        "kwargs": {
+          "dirpath": "<tmp>/models/EntryPointTask/unet_clsreg_tiny__3D/script=linear_probe/root=base__stem=None_last.ckpt/leaf=default_linear_probe__clargs=training.seed=0/split_75_15_10__fold=0/run_id=1001/checkpoints",
+          "enable_version_counter": false,
+          "save_last": true,
+          "save_on_train_epoch_end": true,
+          "save_top_k": 0
+        }
+      }
+    ],
     "TQDMProgressBar": [
       {
         "args": [],
@@ -67,7 +66,7 @@
           "test_samples": [
             "test_0.pt"
           ],
-          "test_transforms": "<CPU_clsreg_val_test_transforms_crop>",
+          "test_transforms": "<transforms._cpu_val_transforms>",
           "train_split": [
             "train_0.pt"
           ],
@@ -87,11 +86,12 @@
           "accumulate_grad_batches": 2,
           "callbacks": [
             "<TQDMProgressBar>",
-            "<LearningRateMonitor>"
+            "<LearningRateMonitor>",
+            "<ModelCheckpoint[last]>"
           ],
           "check_val_every_n_epoch": 2,
           "default_root_dir": "<tmp>/models/EntryPointTask/unet_clsreg_tiny__3D/script=linear_probe/root=base__stem=None_last.ckpt/leaf=default_linear_probe__clargs=training.seed=0/split_75_15_10__fold=0/run_id=1001",
-          "enable_checkpointing": false,
+          "enable_checkpointing": true,
           "limit_train_batches": 1.0,
           "limit_val_batches": 1.0,
           "log_every_n_steps": 25,
@@ -141,8 +141,11 @@
               },
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.LinearProbeModule",
+                "adamw_eps": 1e-08,
                 "compile_mode": "default",
-                "warmup_epochs": 0
+                "layer_decay": null,
+                "warmup_epochs": 0,
+                "weight_decay": 3e-05
               },
               "_trainer": {
                 "_target_": "lightning.Trainer",
@@ -189,11 +192,15 @@
                 "deep_supervision": false,
                 "dimensions": "3D"
               },
+              "adamw_eps": 1e-08,
               "cls_net": "unet_clsreg_tiny",
               "deep_supervision": false,
               "dimensions": "3D",
               "finetune_lr": 0.001,
               "finetune_optim": "SGD",
+              "layer_decay": null,
+              "momentum": 0.99,
+              "nesterov": true,
               "net": "unet_clsreg_tiny",
               "patch_embed_size": 4,
               "plugin_seg_net": null,
@@ -247,6 +254,7 @@
                   0.1
                 ]
               },
+              "save_last_checkpoint": true,
               "seed": 0,
               "target_size": [
                 160,
@@ -275,6 +283,7 @@
               "normalize": true
             }
           },
+          "wandb_entity": "test-entity",
           "wandb_experiment": "default_linear_probe",
           "wandb_logging": true,
           "wandb_project": "LinearProbe"
@@ -286,7 +295,6 @@
         "args": [],
         "kwargs": {
           "input_channels": 4,
-          "late_fusion": true,
           "output_channels": 3
         }
       }
@@ -344,6 +352,7 @@
       "args": [],
       "call": "lightning._trainer.fit",
       "kwargs": {
+        "ckpt_path": "last",
         "datamodule": "<lightning._data_module>",
         "model": "<LinearProbeModule>"
       }

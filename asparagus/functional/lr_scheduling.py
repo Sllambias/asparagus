@@ -1,5 +1,6 @@
 import lightning as L
-import re
+import math
+from lightning.pytorch.utilities import rank_zero_info
 from torch.optim.lr_scheduler import CosineAnnealingLR, LambdaLR, LinearLR, SequentialLR
 from typing import Any, Dict, List
 
@@ -10,84 +11,6 @@ def get_optimizer_steps_per_epoch(trainer: L.Trainer) -> int:
     if trainer.max_epochs <= 0:
         return trainer.limit_train_batches // trainer.accumulate_grad_batches
     return trainer.estimated_stepping_batches // trainer.max_epochs
-
-
-def separate_encoder_decoder_weights(named_parameters) -> List[Dict[str, Any]]:
-    """Separate the encoder and decoder weights of a model.
-
-    Args:
-        named_parameters (List[tuple]): List of named parameters from the model.
-    Returns:
-        List[Dict[str, Any]]: A list containing two dictionaries, one for encoder parameters and one for decoder parameters.
-    """
-    encoder_params = []
-    decoder_params = []
-    for name, param in named_parameters:
-        name = name.replace("_orig_mod.", "")  # if params are compilled we laugh and do this
-        if "model.encoder" in name:
-            encoder_params.append(param)
-        elif "model.decoder" in name:
-            decoder_params.append(param)
-        else:
-            # Default to encoder params for any other parameters (e.g., stem)
-            encoder_params.append(param)
-
-    # All hail the almighty assert which saved my ass. Twice.
-    assert len(encoder_params) > 0 and len(decoder_params) > 0, "Encoder or decoder parameters not found."
-    return [
-        {"params": encoder_params, "name": "encoder"},
-        {"params": decoder_params, "name": "decoder"},
-    ]
-
-
-def vit_layer_decay_param_groups(named_parameters, learning_rate: float, layer_decay: float) -> List[Dict[str, Any]]:
-    """Param groups of a ViT encoder and a decoder, where each layer trains at layer_decay times the rate of the layer above.
-
-    Layer 0 is the patch and position embeddings and the cls and register tokens, layer i + 1 is block i, and the final
-    norm and the decoder train at learning_rate. Frozen parameters are left out.
-
-    Args:
-        named_parameters: Named parameters of a module whose model has a ViT encoder (vit.blocks) and a decoder.
-        learning_rate: Learning rate of the final norm and the decoder.
-        layer_decay: Factor between the learning rates of a layer and the layer above it.
-    Returns:
-        A group per encoder layer, named encoder_layer_<layer>, then a group named decoder.
-    """
-    embedding_params = []
-    block_params = {}
-    norm_params = []
-    decoder_params = []
-    for name, param in named_parameters:
-        if not param.requires_grad:
-            continue
-        name = name.replace("_orig_mod.", "")
-        block = re.search(r"\.vit\.blocks\.(\d+)\.", name)
-        if "model.decoder" in name:
-            decoder_params.append(param)
-        elif block is not None:
-            block_params.setdefault(int(block.group(1)), []).append(param)
-        elif ".vit.norm." in name:
-            norm_params.append(param)
-        elif "patch_embedding" in name or "cls_token" in name or "cls_pos_embed" in name or "register_tokens" in name:
-            embedding_params.append(param)
-        else:
-            raise ValueError(f"{name} is in neither a ViT layer nor the decoder")
-
-    num_blocks = len(block_params)
-    assert sorted(block_params) == list(range(num_blocks)), f"Found ViT blocks {sorted(block_params)}"
-    assert len(decoder_params) > 0, "Decoder parameters not found."
-    layers = [embedding_params] + [block_params[block] for block in range(num_blocks)] + [norm_params]
-    param_groups = []
-    for layer, params in enumerate(layers):
-        param_groups.append(
-            {
-                "params": params,
-                "name": f"encoder_layer_{layer}",
-                "lr": learning_rate * layer_decay ** (num_blocks + 1 - layer),
-            }
-        )
-    param_groups.append({"params": decoder_params, "name": "decoder", "lr": learning_rate})
-    return param_groups
 
 
 def merge_param_groups(param_groups: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -118,10 +41,13 @@ def sawtooth_warmup_cosine_decay_schedule(
     Phase 3: Cosine annealing for both
     """
     assert max_epochs > 0 and steps_per_epoch > 0, "max_epochs and steps_per_epoch must be greater than 0"
-    print(f"Using separate warmup: decoder for {decoder_warmup_epochs} epochs, then both for {warmup_epochs} epochs")
+    rank_zero_info(f"Using separate warmup: decoder for {decoder_warmup_epochs} epochs, then both for {warmup_epochs} epochs")
 
     decoder_warmup_steps = int(decoder_warmup_epochs * steps_per_epoch)
     encoder_decoder_warmup_steps = int(warmup_epochs * steps_per_epoch)
+    assert decoder_warmup_steps > 0 and encoder_decoder_warmup_steps > 0, (
+        "Warmup steps must be greater than 0 for separate warmup schedule."
+    )
     total_warmup_steps = decoder_warmup_steps + encoder_decoder_warmup_steps
     cosine_steps = int(cosine_period_ratio * (max_epochs * steps_per_epoch - total_warmup_steps))
 
@@ -131,16 +57,12 @@ def sawtooth_warmup_cosine_decay_schedule(
     def decoder_phase1_lambda(step):
         return 0.999 * step / decoder_warmup_steps + 0.001
 
-    # LambdaLR takes one lambda per param group, in the order of the groups
-    phase1_lambdas = []
-    for group in optimizer.param_groups:
-        assert group["name"] == "decoder" or group["name"].startswith("encoder"), (
-            f"Param group {group['name']} is neither an encoder nor the decoder group."
-        )
-        if group["name"] == "decoder":
-            phase1_lambdas.append(decoder_phase1_lambda)
-        else:
-            phase1_lambdas.append(encoder_phase1_lambda)
+    # One lambda per group, chosen by name, so this also works for layerwise groups
+    assert any(g["name"].startswith("encoder") for g in optimizer.param_groups), "No encoder param group found."
+    assert any(g["name"].startswith("decoder") for g in optimizer.param_groups), "No decoder param group found."
+    phase1_lambdas = [
+        encoder_phase1_lambda if g["name"].startswith("encoder") else decoder_phase1_lambda for g in optimizer.param_groups
+    ]
 
     phase1_scheduler = LambdaLR(optimizer, lr_lambda=phase1_lambdas)
     phase2_scheduler = LinearLR(optimizer, start_factor=1.0 / 1000, total_iters=encoder_decoder_warmup_steps)
@@ -180,8 +102,8 @@ def simple_warmup_cosine_decay_schedule(
         total_iters=total_warmup_steps,
     )
 
-    print(f"Using warmup for {warmup_epochs} epochs ({total_warmup_steps} steps)")
-    print(f"Cosine decay for {cosine_steps} steps after warmup")
+    rank_zero_info(f"Using warmup for {warmup_epochs} epochs ({total_warmup_steps} steps)")
+    rank_zero_info(f"Cosine decay for {cosine_steps} steps after warmup")
     assert total_warmup_steps > 0, "Warmup steps must be greater than 0 for warmup schedule."
     assert cosine_steps > 0, "Cosine steps must be greater than 0 for warmup cosine decay schedule."
 
@@ -202,3 +124,35 @@ def cosine_decay_schedule(optimizer, steps_per_epoch, cosine_period_ratio, max_e
     cosine_steps = int(cosine_period_ratio * max_steps)
     assert cosine_steps > 0, "Cosine steps must be greater than 0 for cosine decay schedule."
     return CosineAnnealingLR(optimizer, T_max=cosine_steps)
+
+
+def bounded_warmup_cosine_decay_schedule(
+    optimizer,
+    warmup_steps,
+    total_steps,
+    ref_lr,
+    start_lr=0.0,
+    final_lr=0.0,
+    num_cycles=0.5,
+    ipe_scale=1.0,
+):
+    """Linear warmup from start_lr to ref_lr, then cosine decay toward final_lr.
+
+    ipe_scale > 1 stretches the schedule so training ends before the cosine reaches final_lr.
+    """
+    assert ref_lr > 0, "ref_lr must be positive."
+    assert total_steps > 0, "total_steps must be greater than 0."
+
+    if ipe_scale > 1.0:
+        warmup_steps = int(warmup_steps * ipe_scale)
+        total_steps = int(total_steps * ipe_scale)
+
+    def lr_lambda(step):
+        if step < warmup_steps:
+            return (start_lr + (ref_lr - start_lr) * (step / max(1, warmup_steps))) / ref_lr
+        progress = (step - warmup_steps) / max(1, total_steps - warmup_steps)
+        cosine = max(0.0, 0.5 * (1.0 + math.cos(math.pi * num_cycles * 2.0 * progress)))
+        return (final_lr + (ref_lr - final_lr) * cosine) / ref_lr
+
+    rank_zero_info(f"Warmup for {warmup_steps} steps from {start_lr:g} to {ref_lr:g}, then cosine toward {final_lr:g}")
+    return LambdaLR(optimizer, lr_lambda)

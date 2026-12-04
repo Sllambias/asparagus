@@ -50,6 +50,8 @@ def main(cfg: DictConfig) -> None:
         weights=load_checkpoint_state_dict(path_store.ckpt_path),
         inference_patch_size=ckpt_cfg.training.patch_size,
         test_output_path=output_path,
+        regions=cfg.regions,
+        save_label_metrics=cfg.save_label_metrics,
     )
 
     trainer = fast_instantiate(

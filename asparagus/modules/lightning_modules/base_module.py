@@ -9,17 +9,21 @@ from asparagus.functional.lr_scheduling import (
     cosine_decay_schedule,
     get_optimizer_steps_per_epoch,
     sawtooth_warmup_cosine_decay_schedule,
-    separate_encoder_decoder_weights,
     simple_warmup_cosine_decay_schedule,
-    vit_layer_decay_param_groups,
 )
 from asparagus.functional.metrics.utils import format_multilabel_metrics
+from asparagus.functional.param_groups import (
+    build_encoder_decoder_param_groups,
+    build_layerwise_param_groups,
+    build_no_weight_decay_param_groups,
+)
 from asparagus.functional.pos_embed import resize_pos_embed_3d
 from asparagus.functional.visualization import (
     get_logger_compatible_image_output_target,
     log_image_output_target_to_mlflow,
     log_image_output_target_to_wandb,
 )
+from lightning.pytorch.utilities import rank_zero_info
 from torch.optim import SGD, AdamW
 from torchvision import transforms
 from typing import Optional
@@ -41,12 +45,13 @@ class BaseModule(L.LightningModule):
         test_transforms: Optional[transforms.Compose] = None,
         val_transforms: Optional[transforms.Compose] = None,
         weight_decay: float = 3e-5,
-        layer_decay: Optional[float] = None,
+        adamw_eps: float = 1e-8,
         nesterov: bool = True,
         momentum: float = 0.99,
         repeat_stem_weights: bool = True,
         pretrained_target_size: Optional[tuple] = None,
         target_size: Optional[tuple] = None,
+        layer_decay: Optional[float] = None,
     ):
         super().__init__()
         self.learning_rate = learning_rate
@@ -65,11 +70,11 @@ class BaseModule(L.LightningModule):
         self.cosine_period_ratio = cosine_period_ratio
         self.optimizer = optimizer
         self.weight_decay = weight_decay
-        # None trains every layer at learning_rate. A factor needs a ViT encoder, see vit_layer_decay_param_groups
-        self.layer_decay = layer_decay
+        self.adamw_eps = adamw_eps
         self.nesterov = nesterov
         self.momentum = momentum
         self.repeat_stem_weights = repeat_stem_weights
+        self.layer_decay = layer_decay
         assert 0 < cosine_period_ratio <= 1
 
         self.save_hyperparameters(ignore=["model", "weights", "train_transforms", "val_transforms", "test_transforms"])
@@ -89,13 +94,7 @@ class BaseModule(L.LightningModule):
         raise NotImplementedError
 
     def configure_optimizers(self):
-        # Separate encoder and decoder parameters for different warmup schedules, and the encoder by layer for layer decay
-        if self.layer_decay is not None:
-            param_groups = vit_layer_decay_param_groups(self.named_parameters(), self.learning_rate, self.layer_decay)
-        elif self.decoder_warmup_epochs > 0:
-            param_groups = separate_encoder_decoder_weights(self.named_parameters())
-        else:
-            param_groups = self.parameters()
+        param_groups = self.build_optimizer_param_groups()
 
         if self.optimizer == "SGD":
             optimizer = SGD(
@@ -112,12 +111,13 @@ class BaseModule(L.LightningModule):
                 weight_decay=self.weight_decay,
                 amsgrad=False,
                 betas=(0.9, 0.98),
+                eps=self.adamw_eps,
                 fused=True,
             )
         else:
             raise ValueError(f"Unknown optimizer: {self.optimizer}")
 
-        print(f"Using optimizer {optimizer.__class__.__name__} with learning rate {self.learning_rate}")
+        rank_zero_info(f"Using optimizer {optimizer.__class__.__name__} with learning rate {self.learning_rate}")
 
         optimizer_steps_per_epoch = get_optimizer_steps_per_epoch(self.trainer)
 
@@ -159,13 +159,56 @@ class BaseModule(L.LightningModule):
 
         return [optimizer], [scheduler_config]
 
+    def build_optimizer_param_groups(self):
+        raw_model = getattr(self.model, "_orig_mod", self.model)
+
+        # not all layers should have weight decay, eg. pos embed
+        no_weight_decay_names = raw_model.no_weight_decay() if hasattr(raw_model, "no_weight_decay") else set()
+        get_group_role = raw_model.get_group_role if hasattr(raw_model, "get_group_role") else None
+
+        if self.layer_decay is not None:
+            assert hasattr(raw_model, "get_layer_id") and hasattr(raw_model, "get_group_role"), (
+                "Model must implement get_layer_id and get_group_role for layerwise LR decay"
+            )
+            param_groups = build_layerwise_param_groups(
+                self.named_parameters(),
+                raw_model.get_layer_id,
+                raw_model.get_group_role,
+                raw_model.num_layers,
+                self.learning_rate,
+                self.layer_decay,
+                self.weight_decay,
+                no_weight_decay_names=no_weight_decay_names,
+            )
+            rank_zero_info(f"Using layerwise LR decay with rate {self.layer_decay} across {raw_model.num_layers} layers")
+        # Separate encoder and decoder parameters for different warmup schedules
+        elif self.decoder_warmup_epochs > 0:
+            param_groups = build_encoder_decoder_param_groups(
+                self.named_parameters(),
+                self.weight_decay,
+                no_weight_decay_names=no_weight_decay_names,
+                get_group_role=get_group_role,
+            )
+        else:
+            param_groups = build_no_weight_decay_param_groups(
+                self.named_parameters(),
+                self.weight_decay,
+                no_weight_decay_names=no_weight_decay_names,
+            )
+
+        return param_groups
+
     def load_state_dict(self, state_dict, load_decoder=True, *args, **kwargs):
+        assert len(state_dict) > 0
+
         old_params = copy.deepcopy(self.state_dict())
+
+        rank_zero_info(f"Target num layers: {len(old_params)}, source num layers: {len(state_dict)}")
 
         target_compiled = "_orig" in next(iter(old_params.keys()))
         source_compiled = "_orig" in next(iter(state_dict.keys()))
 
-        print(f"Target compiled: {target_compiled}, source compiled: {source_compiled}")
+        rank_zero_info(f"Target compiled: {target_compiled}, source compiled: {source_compiled}")
 
         if not target_compiled and source_compiled:
             print("Source state_dict is compiled, but target model is not. Removing _orig suffix from state_dict keys.")
@@ -175,14 +218,17 @@ class BaseModule(L.LightningModule):
         if hasattr(self.model, "stem_weight_name") and self.model.stem_weight_name is not None and self.repeat_stem_weights:
             prefix = "model._orig_mod." if "_orig_mod" in list(state_dict.keys())[0] else "model."
             stem_name = f"{prefix}{self.model.stem_weight_name}"
-            pt_input_channels = state_dict[stem_name].shape[1]
-            ft_input_channels = old_params[stem_name].shape[1]
-            if pt_input_channels < ft_input_channels:
-                assert pt_input_channels == 1, (
-                    "Stem weights can only be repeated if the input channels in the state_dict is 1."
-                )
-                print(f"Repeating stem weights from {pt_input_channels} to {ft_input_channels} channels for {stem_name}.")
-                state_dict[stem_name] = state_dict[stem_name].repeat(1, ft_input_channels, 1, 1, 1) / ft_input_channels
+            if stem_name in state_dict:
+                pt_input_channels = state_dict[stem_name].shape[1]
+                ft_input_channels = old_params[stem_name].shape[1]
+                if pt_input_channels < ft_input_channels:
+                    assert pt_input_channels == 1, (
+                        "Stem weights can only be repeated if the input channels in the state_dict is 1."
+                    )
+                    rank_zero_info(
+                        f"Repeating stem weights from {pt_input_channels} to {ft_input_channels} channels for {stem_name}."
+                    )
+                    state_dict[stem_name] = state_dict[stem_name].repeat(1, ft_input_channels, 1, 1, 1) / ft_input_channels
 
         # Interpolate positional embeddings when spatial dimensions differ
         if self.pretrained_target_size is not None and self.target_size is not None:
@@ -192,7 +238,7 @@ class BaseModule(L.LightningModule):
                 if key.endswith("pos_embed"):
                     num_prefix_tokens = getattr(self.model.eva, "num_prefix_tokens", 0)
                     patch_embed_size = tuple(self.model.encoder.proj.weight.shape[2:])
-                    print(f"Interpolating {key}: {state_dict[key].shape} -> {old_params[key].shape}")
+                    rank_zero_info(f"Interpolating {key}: {state_dict[key].shape} -> {old_params[key].shape}")
                     state_dict[key] = resize_pos_embed_3d(
                         state_dict[key],
                         old_params[key],
@@ -203,20 +249,26 @@ class BaseModule(L.LightningModule):
                     )
 
         # Filter out keys that are not in the old state dict or have different shapes
-        def should_load_key(key, state_dict, old_params, load_decoder):
+        def get_key_decision(key, state_dict, old_params, load_decoder):
             # reject all decoder keys regardless of their shape
-            if not load_decoder and key.startswith("model.decoder"):
-                return False
+            if not load_decoder and (key.startswith("model.decoder") or key.startswith("model.head")):
+                return "reject_decoder"
+            elif key not in old_params:
+                return "reject_new"
+            elif old_params[key].shape != state_dict[key].shape:
+                return "reject_shape"
             # accept all keys that are in the old state dict and have the same shape
-            return (key in old_params) and (old_params[key].shape == state_dict[key].shape)
+            return "accept"
 
-        # Filter state_dict to only include keys that should be loaded
-        state_dict = {k: v for k, v in state_dict.items() if should_load_key(k, state_dict, old_params, load_decoder)}
+        decisions = {k: get_key_decision(k, state_dict, old_params, load_decoder) for k in state_dict.keys()}
 
         # Lists used to inform master of our whereabouts
-        rejected_keys_new = [k for k in state_dict.keys() if k not in old_params]
-        rejected_keys_shape = [k for k in state_dict.keys() if old_params[k].shape != state_dict[k].shape]
-        rejected_keys_decoder = [k for k in state_dict.keys() if not load_decoder and k.startswith("model.decoder")]
+        rejected_keys_new = [k for k, decision in decisions.items() if decision == "reject_new"]
+        rejected_keys_shape = [k for k, decision in decisions.items() if decision == "reject_shape"]
+        rejected_keys_decoder = [k for k, decision in decisions.items() if decision == "reject_decoder"]
+
+        # Filter state_dict to only include keys that should be loaded
+        state_dict = {k: v for k, v in state_dict.items() if decisions[k] == "accept"}
 
         # Load the state dict
         kwargs["strict"] = False
@@ -236,18 +288,18 @@ class BaseModule(L.LightningModule):
                 if param_name not in rejected_keys_new and param_name not in rejected_keys_shape:
                     rejected_keys_data.append(param_name)
 
-        print(f"Succesfully transferred weights for {successful}/{successful + unsuccessful} layers")
-        print(
+        rank_zero_info(f"Succesfully transferred weights for {successful}/{successful + unsuccessful} layers")
+        rank_zero_info(
             f"Rejected the following keys:\n"
             f"Not in old dict: {rejected_keys_new}.\n"
             f"Wrong shape: {rejected_keys_shape}.\n"
-            f"Post check not succesful: {rejected_keys_data}."
+            f"Source keys unchanged: {rejected_keys_data}."
         )
         if not load_decoder:
-            print("Decoder weights were not loaded, as requested. If you want to load them, set `load_decoder=True`.")
-            print(f"Rejected decoder keys: {rejected_keys_decoder}.")
+            rank_zero_info("Decoder weights were not loaded, as requested. If you want to load them, set `load_decoder=True`.")
+            rank_zero_info(f"Rejected decoder keys: {rejected_keys_decoder}.")
         else:
-            print("Warning! Also loaded the decoder. If you are finetuning, this might not be what you want.")
+            rank_zero_info("Warning! Also loaded the decoder. If you are finetuning, this might not be what you want.")
 
         assert successful > 0, "No weights were loaded. Check the state_dict and the model architecture."
 

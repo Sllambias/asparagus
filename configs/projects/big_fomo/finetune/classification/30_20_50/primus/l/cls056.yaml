@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/l@
+  - _self_
+
+task: CLS056_MCSA_COGIMPR_ISO
+
+data:
+  train_split: MCSAsplit_30_20_50
+  test_split: MCSATEST_30_20_50

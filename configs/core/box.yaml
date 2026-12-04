@@ -7,3 +7,6 @@ hydra:
   output_subdir: null  
   run:  
     dir: .
+
+# Slurm --time of every job the box submits
+walltime: ???

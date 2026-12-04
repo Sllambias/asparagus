@@ -178,6 +178,7 @@
       "args": [],
       "call": "lightning._trainer.fit",
       "kwargs": {
+        "ckpt_path": "last",
         "datamodule": "<lightning._data_module>",
         "model": "<lightning._lightning_module>"
       }
@@ -207,8 +208,11 @@
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.RegressionModule",
+      "adamw_eps": 1e-08,
       "compile_mode": "default",
-      "warmup_epochs": 0
+      "layer_decay": null,
+      "warmup_epochs": 0,
+      "weight_decay": 3e-05
     },
     "lightning._trainer": {
       "_target_": "lightning.Trainer",

@@ -1,0 +1,21 @@
+# @package _global_
+defaults:
+  - /core/base@
+  - /default_finetune_seg@
+  - /model/resenc_unet_h@model
+  - /hardware/1gpu20cpu@hardware
+  - _self_
+
+task: SEG004_ATLAS2
+rootcfg: scaling
+stemcfg: default_finetune
+
+training:
+  epochs: 150
+  warmup_epochs: 10
+  decoder_warmup_epochs: 10
+  batch_size: 2
+
+data:
+  train_split: split_03_47_50
+  test_split: TEST_03_47_50

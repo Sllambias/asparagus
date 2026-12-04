@@ -93,7 +93,7 @@ def test_test_cls_resenc_unet_inference(cls_probe_files, tmp_path, make_trainer)
 def test_test_cls_primus_inference(cls_probe_files, tmp_path, make_trainer):
     """ClassificationModule checkpoint → inference with PrimusCLSREG (3D, requires timm)."""
     pytest.importorskip("timm")
-    from asparagus.modules.networks.primus import PrimusCLSREG
+    from asparagus.modules.networks.primus_cls import PrimusCLSREG
 
     run_cls_two_stage(
         lambda: PrimusCLSREG(

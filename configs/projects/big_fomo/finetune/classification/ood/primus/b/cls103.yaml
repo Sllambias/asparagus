@@ -1,0 +1,11 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/b@
+  - _self_
+
+task: CLS103_COBRE_SSD_TRAIN_SRPBS_OPEN_SCZ_TEST_ISO
+test_task: CLS029_SRPBS_OPEN_SCZ_ISO
+
+data:
+  train_split: split_70_30
+  test_split: TEST_00_00_100

@@ -2,6 +2,7 @@
 Performance and system monitoring metrics for SSL pretraining.
 """
 
+import torch
 from typing import Dict, Optional
 
 
@@ -69,3 +70,11 @@ def compute_augmentation_rates(transforms_applied: Optional[Dict[str, int]], bat
             metrics[f"aug_rate/{aug_name}"] = rate
 
     return metrics
+
+
+def vram_usage() -> str:
+    """Allocated, reserved and peak CUDA memory of the current device."""
+    allocated = torch.cuda.memory_allocated() / 1024**3
+    reserved = torch.cuda.memory_reserved() / 1024**3
+    peak = torch.cuda.max_memory_allocated() / 1024**3
+    return f"allocated={allocated:.2f} GB, reserved={reserved:.2f} GB, peak={peak:.2f} GB"
