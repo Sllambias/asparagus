@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/l@
+  - _self_
+
+task: CLS090_IDH_COMBINED_ISO
+
+data:
+  train_split: split_30_20_50
+  test_split: TEST_30_20_50
+
+hardware:
+  num_workers: 4

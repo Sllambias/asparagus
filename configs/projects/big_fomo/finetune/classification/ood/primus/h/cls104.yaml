@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/h@
+  - _self_
+
+task: CLS104_MCSA_COGIMPR_TRAIN_EDSD_TEST_ISO
+
+data:
+  train_split: split_70_30
+  test_split: TEST_70_30

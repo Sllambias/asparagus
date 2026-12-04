@@ -1,0 +1,8 @@
+training:
+  warmup_epochs: ${eval:"int(0.05 * ${training.epochs})"}
+
+model:
+  use_skip_connections: False
+
+transforms:
+  masking: True

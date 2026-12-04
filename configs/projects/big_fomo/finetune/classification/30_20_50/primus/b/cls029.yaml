@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/b@
+  - _self_
+
+task: CLS029_SRPBS_OPEN_SCZ_ISO
+
+data:
+  train_split: BIDSsplit_30_20_50
+  test_split: BIDSTEST_30_20_50

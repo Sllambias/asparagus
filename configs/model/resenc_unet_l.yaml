@@ -1,0 +1,18 @@
+defaults:
+  - core/resenc_unet@
+
+dimensions: 3D
+
+pretrain_net: resenc_unet_l
+
+seg_net: resenc_unet_l
+cls_net: resenc_unet_l_clsreg
+
+plugin_seg_net:
+plugin_seg_train_n_last_params: 10
+
+encoder_dropout_rate: 0.0
+decoder_dropout_rate: 0.0
+drop_path_rate: 0.0
+
+use_skip_connections: True

@@ -1,0 +1,14 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/l@
+  - _self_
+
+task: CLS091_IDH_UCSF_TRAIN_UPENN_TEST_ISO
+test_task: CLS046_UPENN_GBM_IDH1_ISO
+
+data:
+  train_split: split_70_30
+  test_split: TEST_00_00_100
+
+hardware:
+  num_workers: 4

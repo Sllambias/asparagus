@@ -1,0 +1,13 @@
+defaults:
+  - core/primus@
+
+dimensions: 3D
+
+pretrain_net: primus_l
+
+seg_net: primus_seg_l
+
+cls_net: primus_l_clsreg
+
+plugin_seg_net: primus_seg_l
+plugin_seg_train_n_last_params: 20

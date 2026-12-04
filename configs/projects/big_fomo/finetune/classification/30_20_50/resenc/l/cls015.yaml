@@ -1,0 +1,17 @@
+# @package _global_
+defaults:
+  - /default_attentive_probe@
+  - /model/resenc_unet_l@model
+  - _self_
+
+task: CLS015_ABIDE_ASD_vs_Typical_ISO
+
+data:
+  train_split: ABIDEsplit_30_20_50
+  test_split: ABIDETEST_30_20_50
+
+training:
+  save_last_checkpoint: false
+
+hardware:
+  num_workers: 8

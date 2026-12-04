@@ -1,0 +1,10 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/g@
+  - _self_
+
+task: CLS015_ABIDE_ASD_vs_Typical_ISO
+
+data:
+  train_split: ABIDEsplit_30_20_50
+  test_split: ABIDETEST_30_20_50

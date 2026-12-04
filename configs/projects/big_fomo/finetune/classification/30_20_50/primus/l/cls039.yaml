@@ -1,0 +1,13 @@
+# @package _global_
+defaults:
+  - /projects/big_fomo/finetune/classification/primus/l@
+  - _self_
+
+task: CLS039_UCSF_PDGM_IDH_ISO
+
+data:
+  train_split: UCSFsplit_30_20_50
+  test_split: UCSFTEST_30_20_50
+
+hardware:
+  num_workers: 4

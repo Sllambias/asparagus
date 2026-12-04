@@ -1,0 +1,55 @@
+defaults:
+  - core/base@
+  - hardware/1gpu12cpu@hardware
+  - _self_
+
+task:
+root: base
+stem:
+
+model:
+  net: ${model.pretrain_net}
+
+lightning:
+  data_module: PretrainDataModule
+  lightning_module: SelfSupervisedModule
+
+data:
+  data_path: ${oc.env:ASPARAGUS_DATA}/${task}
+  train_split: split_99_01_00
+  fold: 0
+
+training:
+  max_samples: 10000000
+  epochs: 1000
+  accumulate_grad_batches: 1
+  batch_size: 16
+  patch_size: [160, 160, 160]
+  seed: ${random:0,1000000}
+  mask_ratio: 0.6
+  train_batches_per_epoch_per_device: ${eval:"${training.max_samples} // ${training.epochs} // ${training.batch_size} // ${hardware.num_devices} // ${hardware.num_nodes}"}
+  val_batches_per_epoch_per_device: ${eval:"${training.train_batches_per_epoch_per_device} // 10"}  
+  warmup_epochs: 20
+  decoder_warmup_epochs: 0
+  rec_loss_masked_only: False
+  check_val_every_n_epoch: 3
+
+transforms:
+  cpu_tr_transforms: pretrain_CPU_train_transforms
+  cpu_val_transforms: pretrain_CPU_val_transforms
+  gpu_tr_transforms: pretrain_GPU_train_transforms
+  gpu_val_transforms: pretrain_GPU_val_transforms
+  normalize: True
+
+logger:
+  progress_bar: True
+  wandb_logging: True
+  wandb_entity: ${oc.env:WANDB_ENTITY, "team-asparagus"}
+  wandb_project: Pretrain
+  mlflow_logging: False
+  log_every_n_steps: 50
+  log_images_every_n_epoch: 5
+  log_to_stdout: False
+
+profiler:
+  enabled: False

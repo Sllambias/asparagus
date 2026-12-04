@@ -1,0 +1,29 @@
+# @package _global_
+defaults:
+  - /core/box@
+  - _self_
+
+checkpoint_run_id:
+load_checkpoint_name: last.ckpt
+scheduler: auto
+default_hardware: 1gpu30cpu
+walltime: "6:00:00"
+folds: [0, 1, 2, 3, 4]
+script: asp_attentive_probe
+
+segmentation_tasks:
+classification_tasks:
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls010'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls011'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls015'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls029'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls039'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls056'
+  - task: 'projects/big_fomo/finetune/classification/30_20_50/resenc/l/cls090'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls012'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls091'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls092'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls102'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls103'
+  - task: 'projects/big_fomo/finetune/classification/ood/resenc/l/cls104'
+regression_tasks:

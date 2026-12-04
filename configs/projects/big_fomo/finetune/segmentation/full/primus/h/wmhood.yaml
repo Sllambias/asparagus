@@ -1,0 +1,34 @@
+# @package _global_
+defaults:
+  - /core/base@
+  - /default_finetune_seg@
+  - /model/primus_h@model
+  - /hardware/1gpu20cpu@hardware
+  - _self_
+
+task: SEG008_WMH
+rootcfg: scaling
+stemcfg: default_finetune
+
+model:
+  decoder_type: segdec
+  decoder_features: [256, 128, 64]
+  first_intermediate_idx: 1
+  skip_upsample_mode: conv
+  n_conv_per_stage: 1
+  weight_decay: 5e-2
+  drop_path_rate: 0.2
+  fusion_mode: late
+  conv_stem_features: [64, 32, 16]
+  grad_checkpointing: True
+
+training:
+  epochs: 150
+  warmup_epochs: 15
+  decoder_warmup_epochs: 0
+  batch_size: 1
+  accumulate_grad_batches: 2
+
+data:
+  train_split: split_OODSG_40_10_29
+  test_split: TEST_OODSG_40_10_29

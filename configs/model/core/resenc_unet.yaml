@@ -1,0 +1,50 @@
+_pretrain_net:
+  _target_: asparagus.modules.networks.resenc_unet.${model.pretrain_net}
+  dimensions: ${model.dimensions}
+  use_skip_connections: ${model.use_skip_connections}
+  drop_path_rate: ${model.drop_path_rate}
+  input_channels: 1
+  output_channels: 1
+
+_seg_net:
+  _target_: asparagus.modules.networks.resenc_unet.${model.seg_net}
+  dimensions: ${model.dimensions}
+  deep_supervision: ${model.deep_supervision}
+  drop_path_rate: ${model.drop_path_rate}
+  fusion_mode: ${model.fusion_mode}
+
+_cls_net:
+  _target_: asparagus.modules.networks.resenc_unet.${model.cls_net}
+  dimensions: ${model.dimensions}
+  dropout_op_kwargs:
+    encoder_dropout_rate: ${model.encoder_dropout_rate}
+    decoder_dropout_rate: ${model.decoder_dropout_rate}
+    inplace: true
+  drop_path_rate: ${model.drop_path_rate}
+  # Loads the 1-channel pretrained stem. model.fusion_mode is for the seg net.
+  fusion_mode: concat
+
+_plugin_seg_net:
+  _target_: asparagus.modules.networks.resenc_unet.${model.plugin_seg_net}
+  dimensions: ${model.dimensions}
+
+pretrain_optim: AdamW
+pretrain_lr: 1e-4
+
+train_optim: SGD
+train_lr: 1e-2
+
+finetune_optim: AdamW
+finetune_lr: 1e-3
+
+weight_decay: 3e-5
+adamw_eps: 1e-8
+nesterov: True
+momentum: 0.99
+layer_decay: null
+patch_embed_size: 4
+
+deep_supervision: False
+use_skip_connections: True
+# none: modalities stacked into the stem. late: one 1-channel encoder pass per modality, fused per level.
+fusion_mode: none

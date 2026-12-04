@@ -1,0 +1,27 @@
+# @package _global_
+defaults:
+  - /core/base@
+  - /default_finetune_seg@
+  - /model/resenc_unet_l@model
+  - /hardware/1gpu20cpu@hardware
+  - _self_
+
+task: SEG011_MU_Glioma_Post
+rootcfg: scaling
+stemcfg: default_finetune
+
+training:
+  epochs: 150
+  warmup_epochs: 10
+  decoder_warmup_epochs: 10
+  batch_size: 2
+
+data:
+  train_split: PatientIDsplit_40_10_50
+  test_split: PatientIDTEST_40_10_50
+
+# Glioma regions as unions of labels: 1 = NETC, 2 = SNFH, 3 = ET
+regions:
+  WT: [1, 2, 3]
+  TC: [1, 3]
+  ET: [3]

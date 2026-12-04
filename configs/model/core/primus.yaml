@@ -1,0 +1,81 @@
+_pretrain_net:
+  _target_: asparagus.modules.networks.primus_mae.${model.pretrain_net}
+  patch_size: ${training.patch_size}
+  patch_drop_rate: ${training.mask_ratio}
+  patch_embed_size: ${model.patch_embed_size}
+  drop_path_rate: ${model.drop_path_rate}
+  decoder_eva_depth: ${model.decoder_eva_depth}
+  decoder_eva_num_heads: ${model.decoder_eva_num_heads}
+  decoder_eva_embed_dim: ${model.decoder_eva_embed_dim}
+  norm_pix_loss: ${model.norm_pix_loss}
+  input_channels: 1
+  output_channels: 1
+
+_seg_net:
+  _target_: asparagus.modules.networks.primus_seg.${model.seg_net}
+  patch_size: ${training.patch_size}
+  patch_embed_size: ${model.patch_embed_size}
+  drop_path_rate: ${model.drop_path_rate}
+  decoder_type: ${model.decoder_type}
+  decoder_features: ${model.decoder_features}
+  first_intermediate_idx: ${model.first_intermediate_idx}
+  skip_upsample_mode: ${model.skip_upsample_mode}
+  n_conv_per_stage: ${model.n_conv_per_stage}
+  fusion_mode: ${model.fusion_mode}
+  conv_stem_features: ${model.conv_stem_features}
+  grad_checkpointing: ${model.grad_checkpointing}
+
+_cls_net:
+  _target_: asparagus.modules.networks.primus_cls.${model.cls_net}
+  input_shape: ${oc.select:training.target_size, null}
+  patch_embed_size: ${model.patch_embed_size}
+  drop_path_rate: ${model.drop_path_rate}
+  dropout_rate: ${oc.select:model.decoder_dropout_rate, 0.0}
+  grad_checkpointing: ${model.grad_checkpointing}
+  # Loads the 1-channel pretrained stem. model.fusion_mode is for the seg net.
+  fusion_mode: concat
+
+_plugin_seg_net:
+  _target_: asparagus.modules.networks.primus_seg.${model.plugin_seg_net}
+  patch_size: ${training.patch_size}
+  patch_embed_size: ${model.patch_embed_size}
+  drop_path_rate: ${model.drop_path_rate}
+  decoder_type: ${model.decoder_type}
+  decoder_features: ${model.decoder_features}
+  first_intermediate_idx: ${model.first_intermediate_idx}
+  skip_upsample_mode: ${model.skip_upsample_mode}
+  n_conv_per_stage: ${model.n_conv_per_stage}
+
+pretrain_optim: AdamW
+pretrain_lr: 3e-4
+train_optim: AdamW
+train_lr: 3e-4
+finetune_optim: AdamW
+# finetune_lr and layer_decay come from default_finetune_*.yaml
+patch_embed_size: 8
+
+weight_decay: 5e-2
+adamw_eps: 1e-6
+nesterov: False
+momentum: 0.9
+
+deep_supervision: False # not supported
+drop_path_rate: 0.0
+decoder_type: patch
+decoder_features: [128, 64, 32]
+first_intermediate_idx: 2
+skip_upsample_mode: interpolate
+n_conv_per_stage: 1
+
+fusion_mode: none
+conv_stem_features: null
+
+grad_checkpointing: False
+
+# Only used for pretraining
+norm_pix_loss: False
+
+# only used if drop_patch_rate > 0
+decoder_eva_depth: 2
+decoder_eva_num_heads: 12
+decoder_eva_embed_dim: 792

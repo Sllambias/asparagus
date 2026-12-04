@@ -1,0 +1,21 @@
+# @package _global_
+defaults:
+  - /core/base@
+  - /default_finetune_seg@
+  - /model/resenc_unet_g@model
+  - /hardware/1gpu20cpu@hardware
+  - _self_
+
+task: SEG002_SBM
+rootcfg: scaling
+stemcfg: default_finetune
+
+training:
+  epochs: 150
+  warmup_epochs: 10
+  decoder_warmup_epochs: 10
+  batch_size: 2
+
+data:
+  train_split: split_40_10_50
+  test_split: TEST_40_10_50

@@ -1,0 +1,13 @@
+training:
+  warmup_epochs: ${eval:"int(0.05 * ${training.epochs})"}
+  rec_loss_masked_only: True
+  mask_ratio: 0.75
+
+model:
+  drop_path_rate: 0.0
+  decoder_eva_depth: 2
+  decoder_eva_embed_dim: 792
+  norm_pix_loss: True
+
+transforms:
+  masking: False
