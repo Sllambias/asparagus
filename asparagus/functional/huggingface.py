@@ -14,6 +14,10 @@ def download_hf_checkpoint(repo_id: str) -> str:
     filename = checkpoint_files[0]
     print(f"Downloading {filename} from {repo_id}...")
 
+    # Fetch config.json too: the Hub counts model downloads by requests to this file.
+    if "config.json" in all_files:
+        hf_hub_download(repo_id, "config.json")
+
     return hf_hub_download(repo_id, filename)
 
 
