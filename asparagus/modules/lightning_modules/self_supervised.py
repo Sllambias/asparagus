@@ -253,6 +253,8 @@ class SelfSupervisedModuleExtendedLogging(SelfSupervisedModule):
         )
 
     def on_after_backward(self) -> None:
+        if self.global_step % self.log_every_n_steps != 0:
+            return
         grad_clip_val = self.trainer.gradient_clip_val if hasattr(self.trainer, "gradient_clip_val") else None
         metrics_grouped = {
             "stability": stability_metrics.compute_on_backward(self.model, grad_clip_val),
