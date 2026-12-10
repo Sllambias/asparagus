@@ -76,7 +76,15 @@ class SelfSupervisedModule(BaseModule):
 
         # Checking the loss waits for the GPU, so only do it on logging steps
         if self.global_step % self.log_every_n_steps == 0:
-            assert torch.isfinite(loss), "Reconstruction loss is not finite"
+            if not torch.isfinite(loss):
+                raise AssertionError(
+                    f"Reconstruction loss is not finite (loss={loss.item()}, "
+                    f"x_finite={torch.isfinite(x).all().item()}, "
+                    f"y_finite={torch.isfinite(y).all().item()}, "
+                    f"target_finite={torch.isfinite(target).all().item()}, "
+                    f"pred_finite={torch.isfinite(pred).all().item()}, "
+                    f"files={batch.get('file_path', None)})"
+                )
 
         self.log_train_metrics(batch, pred, target, mask, encoder_features, loss)
         if batch_idx == 0 and self.current_epoch % self.log_images_every_n_epoch == 0:
@@ -95,7 +103,15 @@ class SelfSupervisedModule(BaseModule):
 
         # Checking the loss waits for the GPU, so only do it on logging steps
         if self.global_step % self.log_every_n_steps == 0:
-            assert torch.isfinite(loss), "Reconstruction loss is not finite"
+            if not torch.isfinite(loss):
+                raise AssertionError(
+                    f"Reconstruction loss is not finite (loss={loss.item()}, "
+                    f"x_finite={torch.isfinite(x).all().item()}, "
+                    f"y_finite={torch.isfinite(y).all().item()}, "
+                    f"target_finite={torch.isfinite(target).all().item()}, "
+                    f"pred_finite={torch.isfinite(pred).all().item()}, "
+                    f"files={batch.get('file_path', None)})"
+                )
 
         self.log_val_metrics(batch, pred, target, mask, encoder_features, loss)
         if batch_idx == 0:

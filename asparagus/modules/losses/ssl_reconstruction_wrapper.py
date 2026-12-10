@@ -32,15 +32,16 @@ class ReconstructionLoss(nn.Module):
                 mask_weight = masked
                 while mask_weight.ndim < elem_loss.ndim:
                     mask_weight = mask_weight.unsqueeze(-1)
-                mask_f = mask_weight.to(dtype=elem_loss.dtype)
 
-                masked_sum = (elem_loss * mask_f).sum()
+                # Use torch.where + float32 accumulation so unmasked Inf/NaN never yields 0*Inf=NaN
+                # and bf16 summation over tens of millions of voxels never loses precision.
+                masked_sum = torch.where(mask_weight, elem_loss, 0.0).sum(dtype=torch.float32)
                 if reduction == "sum":
-                    return masked_sum
+                    return masked_sum.to(dtype=elem_loss.dtype)
 
-                elems_per_mask = elem_loss.numel() // mask_f.numel()
-                denom = (mask_f.sum() * elems_per_mask).clamp_min(1.0)
-                return masked_sum / denom
+                elems_per_mask = elem_loss.numel() // mask_weight.numel()
+                denom = (mask_weight.sum(dtype=torch.float32) * elems_per_mask).clamp_min(1.0)
+                return (masked_sum / denom).to(dtype=elem_loss.dtype)
 
             assert masked.any(), "Mask contains no masked voxels"
             return self.loss_fn(pred[masked], target[masked])
