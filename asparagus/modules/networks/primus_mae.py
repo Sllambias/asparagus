@@ -182,11 +182,7 @@ class PrimusMAE(BaseNet):
         device = x.device
         idx = keep_indices.long()
 
-        restored = (
-            self.mask_token.to(device=device, dtype=x.dtype)
-            .expand(B, num_patches, C)
-            .clone()
-        )
+        restored = self.mask_token.to(device=device, dtype=x.dtype).expand(B, num_patches, C).clone()
         restored.scatter_(1, idx.unsqueeze(-1).expand(-1, -1, C), x)
 
         restored_mask = torch.zeros(B, num_patches, dtype=torch.bool, device=device)

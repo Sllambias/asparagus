@@ -1,11 +1,9 @@
 """Unit tests for sync-free PrimusMAE, ReconstructionLoss, and stability metrics optimizations."""
 
 import contextlib
-
 import pytest
 import torch
 import torch.nn as nn
-
 from asparagus.functional.metrics import stability as stability_metrics
 from asparagus.modules.losses.ssl_reconstruction_wrapper import ReconstructionLoss
 from asparagus.modules.networks.primus_mae import PrimusMAE
@@ -98,7 +96,7 @@ def test_primus_mae_restore_full_sequence_equivalence_and_grads(device, dtype):
 @pytest.mark.parametrize(
     "pred_shape,mask_shape",
     [
-        ((4, 64, 512), (4, 64)),          # PrimusMAE patch-level loss
+        ((4, 64, 512), (4, 64)),  # PrimusMAE patch-level loss
         ((2, 1, 16, 16, 16), (2, 1, 16, 16, 16)),  # Voxel-level full mask
         ((2, 3, 16, 16, 16), (2, 1, 16, 16, 16)),  # Voxel-level channel-broadcast mask
     ],

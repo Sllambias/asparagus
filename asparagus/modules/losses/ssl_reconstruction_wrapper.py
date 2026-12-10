@@ -17,17 +17,13 @@ class ReconstructionLoss(nn.Module):
 
             # Fast zero-sync path for standard elementwise losses (avoids aten::nonzero CUDA-CPU syncs)
             reduction = getattr(self.loss_fn, "reduction", None)
-            if reduction in ("mean", "sum") and isinstance(
-                self.loss_fn, (nn.MSELoss, nn.L1Loss, nn.SmoothL1Loss)
-            ):
+            if reduction in ("mean", "sum") and isinstance(self.loss_fn, (nn.MSELoss, nn.L1Loss, nn.SmoothL1Loss)):
                 if isinstance(self.loss_fn, nn.MSELoss):
                     elem_loss = F.mse_loss(pred, target, reduction="none")
                 elif isinstance(self.loss_fn, nn.L1Loss):
                     elem_loss = F.l1_loss(pred, target, reduction="none")
                 else:
-                    elem_loss = F.smooth_l1_loss(
-                        pred, target, reduction="none", beta=self.loss_fn.beta
-                    )
+                    elem_loss = F.smooth_l1_loss(pred, target, reduction="none", beta=self.loss_fn.beta)
 
                 mask_weight = masked
                 while mask_weight.ndim < elem_loss.ndim:
