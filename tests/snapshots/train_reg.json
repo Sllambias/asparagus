@@ -153,8 +153,10 @@
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.RegressionModule",
                 "adamw_eps": 1e-08,
+                "check_nonfinite_every_n_steps": null,
                 "compile_mode": "default",
                 "layer_decay": null,
+                "nonfinite_action": "skip",
                 "warmup_epochs": 50,
                 "weight_decay": 3e-05
               },
@@ -248,10 +250,12 @@
             "training": {
               "accumulate_grad_batches": 48,
               "batch_size": 4,
+              "check_nonfinite_every_n_steps": null,
               "check_val_every_n_epoch": 5,
               "decoder_warmup_epochs": 0,
               "epochs": 1000,
               "mask_ratio": null,
+              "nonfinite_action": "skip",
               "patch_size": null,
               "seed": 0,
               "target_size": [
@@ -370,8 +374,10 @@
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.RegressionModule",
       "adamw_eps": 1e-08,
+      "check_nonfinite_every_n_steps": null,
       "compile_mode": "default",
       "layer_decay": null,
+      "nonfinite_action": "skip",
       "warmup_epochs": 50,
       "weight_decay": 3e-05
     },

@@ -59,6 +59,8 @@ class SegmentationModule(BaseModule):
         load_decoder: bool = True,
         repeat_stem_weights: bool = True,
         layer_decay: Optional[float] = None,
+        check_nonfinite_every_n_steps: Optional[int] = None,
+        nonfinite_action: str = "skip",
         freeze_encoder: bool = False,
         regions: Optional[dict] = None,
         save_label_metrics: bool = True,
@@ -82,6 +84,8 @@ class SegmentationModule(BaseModule):
             load_decoder=load_decoder,
             repeat_stem_weights=repeat_stem_weights,
             layer_decay=layer_decay,
+            check_nonfinite_every_n_steps=check_nonfinite_every_n_steps,
+            nonfinite_action=nonfinite_action,
         )
         self.freeze_encoder = freeze_encoder
         if freeze_encoder:

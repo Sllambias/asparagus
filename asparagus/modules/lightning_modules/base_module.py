@@ -1,5 +1,6 @@
 import copy
 import lightning as L
+import logging
 import numpy as np
 import torch
 import torch.nn as nn
@@ -12,6 +13,7 @@ from asparagus.functional.lr_scheduling import (
     simple_warmup_cosine_decay_schedule,
 )
 from asparagus.functional.metrics.utils import format_multilabel_metrics
+from asparagus.functional.nonfinite import nonfinite_cases, select_cases
 from asparagus.functional.param_groups import (
     build_encoder_decoder_param_groups,
     build_layerwise_param_groups,
@@ -26,7 +28,7 @@ from asparagus.functional.visualization import (
 from lightning.pytorch.utilities import rank_zero_info
 from torch.optim import SGD, AdamW
 from torchvision import transforms
-from typing import Optional
+from typing import Any, Dict, Optional
 
 
 class BaseModule(L.LightningModule):
@@ -52,8 +54,12 @@ class BaseModule(L.LightningModule):
         pretrained_target_size: Optional[tuple] = None,
         target_size: Optional[tuple] = None,
         layer_decay: Optional[float] = None,
+        check_nonfinite_every_n_steps: Optional[int] = None,
+        nonfinite_action: str = "skip",
     ):
         super().__init__()
+        if nonfinite_action not in ("skip", "zero"):
+            raise ValueError(f"nonfinite_action must be 'skip' or 'zero', got {nonfinite_action!r}")
         self.learning_rate = learning_rate
         self.train_transforms = train_transforms
         self.test_transforms = test_transforms
@@ -75,6 +81,8 @@ class BaseModule(L.LightningModule):
         self.momentum = momentum
         self.repeat_stem_weights = repeat_stem_weights
         self.layer_decay = layer_decay
+        self.check_nonfinite_every_n_steps = check_nonfinite_every_n_steps
+        self.nonfinite_action = nonfinite_action
         assert 0 < cosine_period_ratio <= 1
 
         self.save_hyperparameters(ignore=["model", "weights", "train_transforms", "val_transforms", "test_transforms"])
@@ -359,6 +367,31 @@ class BaseModule(L.LightningModule):
         formatted_metrics = format_multilabel_metrics(metrics_results, ignore_index=self.ignore_index_in_metrics)
         self.log_dict(formatted_metrics, sync_dist=True)
         metrics.reset()
+
+    def on_before_batch_transfer(self, batch, dataloader_idx):
+        # The batch is still on the CPU here, so checking it never waits for the GPU
+        should_check = (
+            self.trainer.training
+            and self.check_nonfinite_every_n_steps is not None
+            and self.global_step % self.check_nonfinite_every_n_steps == 0
+        )
+        if should_check:
+            batch = self.handle_nonfinite_cases(batch)
+        return super().on_before_batch_transfer(batch, dataloader_idx)
+
+    def handle_nonfinite_cases(self, batch: Dict[str, Any]) -> Dict[str, Any]:
+        """Skip the cases whose image has NaN or Inf, or set those values to 0, as nonfinite_action says."""
+        nonfinite = nonfinite_cases(batch["image"])
+        if not nonfinite.any():
+            return batch
+        files = [batch["file_path"][index] for index in nonfinite.nonzero().flatten().tolist()]
+        # Skipping every case would leave an empty batch, so such a batch is set to 0 instead
+        if self.nonfinite_action == "skip" and not nonfinite.all():
+            logging.warning(f"Skipping {len(files)} cases with NaN or Inf in their image: {files}")
+            return select_cases(batch, (~nonfinite).nonzero().flatten().tolist())
+        logging.warning(f"Setting NaN and Inf to 0 in {len(files)} cases: {files}")
+        torch.nan_to_num_(batch["image"], nan=0.0, posinf=0.0, neginf=0.0)
+        return batch
 
     def on_after_batch_transfer(self, batch, dataloader_idx):
         if self.trainer.training and self.train_transforms is not None:

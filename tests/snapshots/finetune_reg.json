@@ -209,8 +209,10 @@
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.RegressionModule",
       "adamw_eps": 1e-08,
+      "check_nonfinite_every_n_steps": null,
       "compile_mode": "default",
       "layer_decay": null,
+      "nonfinite_action": "skip",
       "warmup_epochs": 0,
       "weight_decay": 3e-05
     },

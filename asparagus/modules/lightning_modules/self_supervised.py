@@ -37,6 +37,8 @@ class SelfSupervisedModule(BaseModule):
         nesterov: bool = True,
         momentum: float = 0.99,
         layer_decay: Optional[float] = None,
+        check_nonfinite_every_n_steps: Optional[int] = None,
+        nonfinite_action: str = "skip",
         weights: dict = None,
     ):
         super().__init__(
@@ -54,6 +56,8 @@ class SelfSupervisedModule(BaseModule):
             nesterov=nesterov,
             momentum=momentum,
             layer_decay=layer_decay,
+            check_nonfinite_every_n_steps=check_nonfinite_every_n_steps,
+            nonfinite_action=nonfinite_action,
             weights=weights,
         )
 

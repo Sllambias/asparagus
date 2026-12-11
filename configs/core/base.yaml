@@ -37,7 +37,9 @@ hydra:
           - stem
           - task
           - data.fold
-          - test_checkpoint          
+          - test_checkpoint
+          - training.check_nonfinite_every_n_steps
+          - training.nonfinite_action
 
   output_subdir: hydra
   run:
@@ -58,6 +60,8 @@ lightning:
     layer_decay: ${oc.select:model.layer_decay, null}
     weight_decay: ${model.weight_decay}
     adamw_eps: ${model.adamw_eps}
+    check_nonfinite_every_n_steps: ${training.check_nonfinite_every_n_steps}
+    nonfinite_action: ${training.nonfinite_action}
   _trainer:
     _target_: lightning.Trainer
     benchmark: true # let cuDNN pick the fastest conv algorithms for the fixed patch size
@@ -101,6 +105,8 @@ training:
   patch_size:
   batch_size:
   mask_ratio:
+  check_nonfinite_every_n_steps: # check the training images for NaN and Inf every n steps; null never checks
+  nonfinite_action: skip # skip: leave such cases out of the batch, zero: set their NaN and Inf to 0
 
 profiler:
   enabled: false

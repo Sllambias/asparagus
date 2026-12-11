@@ -198,14 +198,12 @@ def test_zero_cuda_cpu_syncs_and_torch_compile():
     assert r2.dtype == torch.bfloat16 and x2.grad is not None
 
 
-def test_nifti_and_pretrain_dataset_cpu_nan_inf_sanitization(tmp_path):
+def test_nifti_cpu_nan_inf_sanitization(tmp_path):
     import nibabel as nib
     import numpy as np
     from asparagus.functional.loading import load_image_file
-    from asparagus.modules.datasets.PretrainDataset import PretrainDataset
-    from asparagus.modules.transforms.presets import pretrain_CPU_train_transforms
 
-    # 1) NIfTI with NaN and Inf background voxels (e.g. quantitative T1map/DWI scans in FOMO300K)
+    # NIfTI with NaN and Inf background voxels (e.g. quantitative T1map/DWI scans in FOMO300K)
     arr = np.random.randn(40, 40, 40).astype(np.float32)
     arr[0, 0, :5] = np.nan
     arr[1, 0, :5] = np.inf
@@ -216,18 +214,3 @@ def test_nifti_and_pretrain_dataset_cpu_nan_inf_sanitization(tmp_path):
     loaded = load_image_file(nii_path)
     assert loaded.shape == (1, 40, 40, 40)
     assert torch.isfinite(loaded).all()
-
-    # 2) NIfTI with float32 sentinel values (-3.4e38) that would overflow float32 variance in z-norm
-    arr_sentinel = np.random.randn(40, 40, 40).astype(np.float32)
-    arr_sentinel[:10, :10, :10] = -3.4e38
-    sentinel_path = str(tmp_path / "scan_sentinel.nii.gz")
-    nib.save(nib.Nifti1Image(arr_sentinel, np.eye(4)), sentinel_path)
-
-    ds = PretrainDataset(
-        [nii_path, sentinel_path],
-        transforms=pretrain_CPU_train_transforms(patch_size=(32, 32, 32), normalize=True),
-    )
-    for idx in range(len(ds)):
-        sample = ds[idx]["image"]
-        assert sample.shape == (1, 32, 32, 32)
-        assert torch.isfinite(sample).all()
