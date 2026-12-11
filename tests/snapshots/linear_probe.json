@@ -119,6 +119,7 @@
             "data": {
               "data_path": "<tmp>/data/EntryPointTask",
               "fold": 0,
+              "nonfinite_action": "raise",
               "test_split": "TEST_75_15_10",
               "train_split": "split_75_15_10"
             },
@@ -137,6 +138,7 @@
               "_data_module": {
                 "_target_": "asparagus.modules.data_modules.ClsRegDataModule",
                 "batch_size": 4,
+                "nonfinite_action": "raise",
                 "num_workers": 40
               },
               "_lightning_module": {
@@ -370,6 +372,7 @@
     "lightning._data_module": {
       "_target_": "asparagus.modules.data_modules.ClsRegDataModule",
       "batch_size": 4,
+      "nonfinite_action": "raise",
       "num_workers": 40
     },
     "lightning._trainer": {

@@ -27,6 +27,7 @@ class PretrainDataModule(pl.LightningDataModule):
         num_samples: Optional[int] = None,
         collate_fn: Optional[Callable] = None,
         sample_with_replacement: bool = True,
+        nonfinite_action: Optional[str] = None,
     ):
         super().__init__()
         self.batch_size = batch_size
@@ -40,6 +41,7 @@ class PretrainDataModule(pl.LightningDataModule):
         self.predict_samples = predict_samples
         self.collate_fn = collate_fn
         self.sample_with_replacement = sample_with_replacement
+        self.nonfinite_action = nonfinite_action
 
         logging.info(f"Using {self.num_workers} workers")
 
@@ -52,8 +54,16 @@ class PretrainDataModule(pl.LightningDataModule):
             self.setup_predict()
 
     def setup_fit(self):
-        self.train_dataset = PretrainDataset(self.train_split, transforms=self.train_transforms)
-        self.val_dataset = PretrainDataset(self.val_split, transforms=self.val_transforms)
+        self.train_dataset = PretrainDataset(
+            self.train_split,
+            transforms=self.train_transforms,
+            nonfinite_action=self.nonfinite_action,
+        )
+        self.val_dataset = PretrainDataset(
+            self.val_split,
+            transforms=self.val_transforms,
+            nonfinite_action=self.nonfinite_action,
+        )
 
     def setup_predict(self):
         self.predict_dataset = SingleSubjectPredictDataset(

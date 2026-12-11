@@ -37,7 +37,8 @@ hydra:
           - stem
           - task
           - data.fold
-          - test_checkpoint          
+          - test_checkpoint
+          - data.nonfinite_action
 
   output_subdir: hydra
   run:
@@ -51,6 +52,7 @@ lightning:
     _target_: asparagus.modules.data_modules.${lightning.data_module}
     batch_size: ${training.batch_size}
     num_workers: ${eval:${hardware.num_workers} // ${hardware.num_devices}}
+    nonfinite_action: ${data.nonfinite_action}
   _lightning_module:
     _target_: asparagus.modules.lightning_modules.${lightning.lightning_module}
     warmup_epochs: ${training.warmup_epochs}
@@ -86,6 +88,9 @@ transforms:
 data:
   train_split:
   test_split:
+  # Train and val images with NaN or Inf, checked before and after the CPU transforms.
+  # raise: stop with an error, skip: load the next file instead, zero: set those values to 0, null: not checked
+  nonfinite_action: raise
 
 checkpoint_run_id:
 checkpoint_path:
