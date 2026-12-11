@@ -73,6 +73,15 @@ def test_skip_loads_the_next_file(pretrain_files, caplog):
     assert torch.isfinite(dataset[0]["image"]).all()
 
 
+def test_skip_takes_the_file_at_the_next_index(pretrain_files, tmp_path):
+    files = [str(tmp_path / "missing.pt"), pretrain_files[1], pretrain_files[0], pretrain_files[2]]
+    dataset = PretrainDataset(files, transforms=normalize(), nonfinite_action="skip")
+    # The missing file and then the NaN file are passed over for the next index
+    assert dataset[0]["file_path"] == pretrain_files[0]
+    # The overflowing file is the last, so the search wraps around to the start
+    assert dataset[3]["file_path"] == pretrain_files[0]
+
+
 def test_zero_before_the_transforms_keeps_the_scan_usable(pretrain_files):
     dataset = PretrainDataset(pretrain_files, transforms=normalize(), nonfinite_action="zero")
     image = dataset[1]["image"]
