@@ -1,3 +1,7 @@
 # DINOv2 masks inside the lightning module, not in the transforms
 transforms:
   masking: False
+
+# The views are a list under "image", which the check cannot read, and the 8-bit inputs cannot hold NaN or Inf
+data:
+  nonfinite_action: null

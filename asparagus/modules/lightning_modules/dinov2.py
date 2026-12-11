@@ -47,14 +47,11 @@ class DINOv2Module(L.LightningModule):
         mlflow_logging=False,  # not currently used
         log_every_n_steps=50,  # not currently used
         log_images_every_n_epoch=1,  # not currently used
-        check_nonfinite_every_n_steps: Optional[int] = None,
-        nonfinite_action: str = "skip",  # not currently used
     ) -> None:
         """
         Initialize the DINOv2Trainer3D LightningModule.
         Args: see model config for details.
         """
-        assert check_nonfinite_every_n_steps is None, "DINOv2Module does not check its batches for NaN or Inf"
         super().__init__()
         self.save_hyperparameters(ignore=["model", "train_transforms", "val_transforms", "test_transforms"])
         self.lr = learning_rate

@@ -35,8 +35,6 @@ class ClsRegBase(BaseModule):
         load_decoder: bool = True,
         repeat_stem_weights: bool = True,
         layer_decay: Optional[float] = None,
-        check_nonfinite_every_n_steps: Optional[int] = None,
-        nonfinite_action: str = "skip",
     ):
         super().__init__(
             model=model,
@@ -57,8 +55,6 @@ class ClsRegBase(BaseModule):
             load_decoder=load_decoder,
             repeat_stem_weights=repeat_stem_weights,
             layer_decay=layer_decay,
-            check_nonfinite_every_n_steps=check_nonfinite_every_n_steps,
-            nonfinite_action=nonfinite_action,
         )
         self.loss = None
         self.task_type = None
@@ -165,7 +161,6 @@ class ClassificationModule(ClsRegBase):
         )
 
     def on_before_batch_transfer(self, batch, dataloader_idx):
-        batch = super().on_before_batch_transfer(batch, dataloader_idx)
         if not self.trainer.predicting:
             batch["CLSREG_label"] = batch["CLSREG_label"].view(-1).long()
         return batch

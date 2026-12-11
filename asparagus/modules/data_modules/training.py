@@ -39,11 +39,13 @@ class TrainingDataModule(pl.LightningDataModule):
         self.train_dataset = self.dataset_class(
             self.train_split,
             transforms=self.train_transforms,
+            nonfinite_action=self.nonfinite_action,
         )
 
         self.val_dataset = self.dataset_class(
             self.val_split,
             transforms=self.val_transforms,
+            nonfinite_action=self.nonfinite_action,
         )
 
     def setup_test(self):
@@ -83,6 +85,7 @@ class SegDataModule(TrainingDataModule):
         train_transforms: Optional[Compose] = None,
         test_transforms: Optional[Compose] = None,
         val_transforms: Optional[Compose] = None,
+        nonfinite_action: Optional[str] = None,
     ):
         super().__init__()
         self.batch_size = batch_size
@@ -95,6 +98,7 @@ class SegDataModule(TrainingDataModule):
         self.val_split = val_split
         self.predict_samples = predict_samples
         self.predict_transforms = predict_transforms
+        self.nonfinite_action = nonfinite_action
 
         logging.info(f"Using {self.num_workers} workers")
 
@@ -157,6 +161,7 @@ class ClsRegDataModule(TrainingDataModule):
         test_samples: Optional[list] = [],
         predict_samples: Optional[list] = [],
         use_random_datasampler: Optional[bool] = True,
+        nonfinite_action: Optional[str] = None,
     ):
         super().__init__()
         self.batch_size = batch_size
@@ -170,6 +175,7 @@ class ClsRegDataModule(TrainingDataModule):
         self.use_random_datasampler = use_random_datasampler
         self.predict_samples = predict_samples
         self.predict_transforms = predict_transforms
+        self.nonfinite_action = nonfinite_action
         logging.info(f"Using {self.num_workers} workers")
 
     def train_labels(self) -> list:
@@ -248,6 +254,7 @@ class TableClsRegDataModule(ClsRegDataModule):
         test_samples: Optional[list] = [],
         predict_samples: Optional[list] = [],
         use_random_datasampler: Optional[bool] = True,
+        nonfinite_action: Optional[str] = None,
     ):
         """
         Args:
@@ -271,6 +278,7 @@ class TableClsRegDataModule(ClsRegDataModule):
             test_samples=test_samples,
             predict_samples=predict_samples,
             use_random_datasampler=use_random_datasampler,
+            nonfinite_action=nonfinite_action,
         )
         table = polars.read_csv(label_table, columns=[file_column, label_column])
         self.table = table.select(file_path=polars.col(file_column), label=polars.col(label_column))
@@ -288,12 +296,14 @@ class TableClsRegDataModule(ClsRegDataModule):
             table=self.table,
             label_cutoff=self.label_cutoff,
             transforms=self.train_transforms,
+            nonfinite_action=self.nonfinite_action,
         )
         self.val_dataset = self.dataset_class(
             self.val_split,
             table=self.table,
             label_cutoff=self.label_cutoff,
             transforms=self.val_transforms,
+            nonfinite_action=self.nonfinite_action,
         )
 
     def setup_test(self):

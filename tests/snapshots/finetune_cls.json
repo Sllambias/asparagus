@@ -120,6 +120,7 @@
             "data": {
               "data_path": "<tmp>/data/EntryPointTask",
               "fold": 0,
+              "nonfinite_action": "raise",
               "test_split": "TEST_75_15_10",
               "train_split": "split_75_15_10"
             },
@@ -138,15 +139,14 @@
               "_data_module": {
                 "_target_": "asparagus.modules.data_modules.ClsRegDataModule",
                 "batch_size": 2,
+                "nonfinite_action": "raise",
                 "num_workers": 40
               },
               "_lightning_module": {
                 "_target_": "asparagus.modules.lightning_modules.ClassificationModule",
                 "adamw_eps": 1e-08,
-                "check_nonfinite_every_n_steps": null,
                 "compile_mode": "default",
                 "layer_decay": null,
-                "nonfinite_action": "skip",
                 "warmup_epochs": 10,
                 "weight_decay": 3e-05
               },
@@ -241,7 +241,6 @@
             "training": {
               "accumulate_grad_batches": 1,
               "batch_size": 2,
-              "check_nonfinite_every_n_steps": null,
               "check_val_every_n_epoch": 3,
               "decoder_warmup_epochs": 0,
               "epochs": 50,
@@ -249,7 +248,6 @@
               "limit_val_batches": 50,
               "load_decoder": true,
               "mask_ratio": 0.0,
-              "nonfinite_action": "skip",
               "patch_size": null,
               "repeat_stem_weights": true,
               "seed": 0,
@@ -359,15 +357,14 @@
     "lightning._data_module": {
       "_target_": "asparagus.modules.data_modules.ClsRegDataModule",
       "batch_size": 2,
+      "nonfinite_action": "raise",
       "num_workers": 40
     },
     "lightning._lightning_module": {
       "_target_": "asparagus.modules.lightning_modules.ClassificationModule",
       "adamw_eps": 1e-08,
-      "check_nonfinite_every_n_steps": null,
       "compile_mode": "default",
       "layer_decay": null,
-      "nonfinite_action": "skip",
       "warmup_epochs": 10,
       "weight_decay": 3e-05
     },

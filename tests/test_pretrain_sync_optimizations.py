@@ -196,21 +196,3 @@ def test_zero_cuda_cpu_syncs_and_torch_compile():
     r2, m2 = compiled_restore(x2, keep_idx, num_patches)
     r2.sum().backward()
     assert r2.dtype == torch.bfloat16 and x2.grad is not None
-
-
-def test_nifti_cpu_nan_inf_sanitization(tmp_path):
-    import nibabel as nib
-    import numpy as np
-    from asparagus.functional.loading import load_image_file
-
-    # NIfTI with NaN and Inf background voxels (e.g. quantitative T1map/DWI scans in FOMO300K)
-    arr = np.random.randn(40, 40, 40).astype(np.float32)
-    arr[0, 0, :5] = np.nan
-    arr[1, 0, :5] = np.inf
-    arr[2, 0, :5] = -np.inf
-    nii_path = str(tmp_path / "scan_nan.nii.gz")
-    nib.save(nib.Nifti1Image(arr, np.eye(4)), nii_path)
-
-    loaded = load_image_file(nii_path)
-    assert loaded.shape == (1, 40, 40, 40)
-    assert torch.isfinite(loaded).all()

@@ -6,6 +6,7 @@ import polars
 import torch
 import torchvision
 from asparagus.functional.loading import load_image_file
+from asparagus.functional.nonfinite import has_nonfinite
 from asparagus.paths import get_data_path, get_source_labels_path
 from gardening_tools.functional.nibabel_utils import reorient_nib_image
 from gardening_tools.functional.paths.read import load_pickle, read_file_to_nifti_or_np
@@ -21,14 +22,60 @@ class FileDataset(Dataset):
         self,
         files: list,
         transforms: Optional[torchvision.transforms.Compose] = None,
+        nonfinite_action: Optional[str] = None,
     ):
+        """
+        Args:
+            files: Image files.
+            transforms: Transforms of the sample dict.
+            nonfinite_action: What to do with an image that has NaN or Inf, checked before and after the transforms.
+                None does not check, "raise" stops with an error, "skip" loads the next file instead and "zero" sets
+                those values to 0.
+        """
         super().__init__()
+        if nonfinite_action not in (None, "raise", "skip", "zero"):
+            raise ValueError(f"nonfinite_action must be None, 'raise', 'skip' or 'zero', got {nonfinite_action!r}")
 
         self.files = files
         self.transforms = transforms
+        self.nonfinite_action = nonfinite_action
 
     def __len__(self):
         return len(self.files)
+
+    def __getitem__(self, idx):
+        for offset in range(len(self.files)):
+            data_dict = self.load_checked_sample(self.get_existing_index(idx + offset))
+            if data_dict is not None:
+                return data_dict
+        raise ValueError("Every file in the dataset has NaN or Inf in its image")
+
+    def load_sample(self, index: int) -> Dict[str, Any]:
+        """The sample dict of the file at index, before the transforms."""
+        raise NotImplementedError
+
+    def load_checked_sample(self, index: int) -> Optional[Dict[str, Any]]:
+        """The transformed sample at index, or None if it has NaN or Inf and such samples are skipped."""
+        data_dict = self.handle_nonfinite(self.load_sample(index))
+        if data_dict is None:
+            return None
+        return self.handle_nonfinite(self._transform(data_dict))
+
+    def handle_nonfinite(self, data_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The sample, with NaN and Inf in its image set to 0 for "zero", or None for "skip" if it has any."""
+        if self.nonfinite_action is None or not has_nonfinite(data_dict["image"]):
+            return data_dict
+        if self.nonfinite_action == "raise":
+            raise ValueError(
+                f"{data_dict['file_path']} has NaN or Inf in its image. "
+                "Set nonfinite_action to 'skip' to leave such files out or 'zero' to set those values to 0."
+            )
+        if self.nonfinite_action == "skip":
+            logging.warning(f"Skipping {data_dict['file_path']}: its image has NaN or Inf")
+            return None
+        logging.warning(f"Setting NaN and Inf to 0 in {data_dict['file_path']}")
+        torch.nan_to_num_(data_dict["image"], nan=0.0, posinf=0.0, neginf=0.0)
+        return data_dict
 
     def get_existing_index(self, idx: int) -> int:
         """Return idx, or the index of the next file that exists if the file at idx is missing."""
@@ -39,10 +86,6 @@ class FileDataset(Dataset):
             logging.debug(f"Skipping missing file: {self.files[index]}")
         raise FileNotFoundError("None of the files in the dataset exist")
 
-    def get_existing_file(self, idx: int) -> str:
-        """Return the file at idx, or the next file that exists if it is missing."""
-        return self.files[self.get_existing_index(idx)]
-
     def _transform(self, data_dict):
         if self.transforms is not None:
             data_dict = self.transforms(data_dict)
@@ -50,19 +93,17 @@ class FileDataset(Dataset):
 
 
 class SegDataset(FileDataset):
-    def __getitem__(self, idx):
-        file = self.get_existing_file(idx)
+    def load_sample(self, index: int) -> Dict[str, Any]:
+        file = self.files[index]
         data = torch.load(file)
         foreground_locations = load_pickle(file.replace(".pt", ".pkl"))["foreground_locations"]
-        data_dict = {
+        return {
             "file_path": file,
             "image": data[:-1],
             "label": data[-1:],
             "foreground_locations": foreground_locations,
             "transforms_applied": {},
         }
-
-        return self._transform(data_dict)
 
     def _transform(self, data_dict):
         data_dict = super()._transform(data_dict)
@@ -71,17 +112,15 @@ class SegDataset(FileDataset):
 
 
 class ClsRegDataset(FileDataset):
-    def __getitem__(self, idx):
-        file = self.get_existing_file(idx)
+    def load_sample(self, index: int) -> Dict[str, Any]:
+        file = self.files[index]
         data = torch.load(file)
-        data_dict = {
+        return {
             "file_path": file,
             "image": data[0],
             "CLSREG_label": data[1],
             "transforms_applied": {},
         }
-
-        return self._transform(data_dict)
 
 
 class TableClsRegDataset(FileDataset):
@@ -93,6 +132,7 @@ class TableClsRegDataset(FileDataset):
         table: polars.DataFrame,
         label_cutoff: float,
         transforms: Optional[torchvision.transforms.Compose] = None,
+        nonfinite_action: Optional[str] = None,
     ):
         """
         Args:
@@ -100,8 +140,9 @@ class TableClsRegDataset(FileDataset):
             table: The columns file_path and label, with one row per file.
             label_cutoff: Labels below it become 1 and the rest 0.
             transforms: Transforms of the sample dict.
+            nonfinite_action: As in FileDataset.
         """
-        super().__init__(files, transforms=transforms)
+        super().__init__(files, transforms=transforms, nonfinite_action=nonfinite_action)
         # The labels are looked up here, in the main process, because polars hangs when it is called in a forked
         # DataLoader worker. The workers only index the numpy array.
         split = polars.DataFrame({"file_path": files}, schema={"file_path": polars.String}).with_row_index("order")
@@ -110,23 +151,19 @@ class TableClsRegDataset(FileDataset):
         assert len(unlabelled) == 0, f"{len(unlabelled)} files have no label in the table, such as {unlabelled[0]}"
         self.labels = (split["label"] < label_cutoff).cast(polars.Float32).to_numpy()
 
-    def __getitem__(self, idx):
-        return self.load_sample(self.get_existing_index(idx))
-
     def load_sample(self, index: int) -> Dict[str, Any]:
         file = self.files[index]
-        data_dict = {
+        return {
             "file_path": file,
             "image": load_image_file(file),
             "CLSREG_label": torch.tensor([self.labels[index]]),
             "transforms_applied": {},
         }
-        return self._transform(data_dict)
 
 
 class TableClsRegTestDataset(TableClsRegDataset):
     def __getitem__(self, idx):
-        return self.load_sample(idx)
+        return self._transform(self.load_sample(idx))
 
 
 class SegTestDataset(FileDataset):
