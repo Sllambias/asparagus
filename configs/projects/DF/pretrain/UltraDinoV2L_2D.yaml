@@ -5,7 +5,7 @@
 defaults:
   - /core/base@
   - /default_pretrain@
-  - /hardware/2nodes2gpus@hardware
+  - /hardware/1gpu40cpu@hardware
   - /model/dinov2_test@model
   - /core/dinov2_official@
   - /projects/DF/preterm_rct_normalization@
@@ -35,4 +35,4 @@ training:
   # 4 GPUs x 128 = 512 per step, so the learning rate scales to 0.004 * sqrt(512 / 1024) = 0.0028
   batch_size: 128
   # Dinus's epoch length: 100 epochs of 19531 steps of 512 images is 1B images
-  train_batches_per_epoch_per_device: 19531
+  train_batches_per_epoch_per_device: 78124
