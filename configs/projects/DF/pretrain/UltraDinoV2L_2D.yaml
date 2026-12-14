@@ -1,0 +1,38 @@
+# @package _global_
+# UltraDino-L with Dinus's ViT-L recipe: dinov2/configs/train/vitl16_dinus_preterm_rct_v4.yaml launched by
+# run/ngc/population_v4/pretrain_multi_node_PRETERM_RCT_V4_vitl.bash. That is the official DINOv2 recipe in core/dinov2_official,
+# whose ViT-L/16 this keeps, with 4 registers and UltraDino's augmentation (the ultradino preset), on 2 nodes of 2 GPUs.
+defaults:
+  - /core/base@
+  - /default_pretrain@
+  - /hardware/2nodes2gpus@hardware
+  - /model/dinov2_test@model
+  - /core/dinov2_official@
+  - /projects/DF/preterm_rct_normalization@
+  - /ssl/dinov2@
+  - _self_
+
+task: PT400_DeepFetalV1
+root: base
+stem: dinus
+
+hardware:
+  # Per node, so 20 per GPU. Dinus's nodes have 40 CPUs (ppn=40)
+  num_workers: 40
+
+transforms:
+  cpu_tr_transforms: ultradino
+  cpu_val_transforms: ultradino
+
+model:
+  _pretrain_net:
+    num_register_tokens: 4
+
+data:
+  train_split: split_manual
+
+training:
+  # 4 GPUs x 128 = 512 per step, so the learning rate scales to 0.004 * sqrt(512 / 1024) = 0.0028
+  batch_size: 128
+  # Dinus's epoch length: 100 epochs of 19531 steps of 512 images is 1B images
+  train_batches_per_epoch_per_device: 19531
