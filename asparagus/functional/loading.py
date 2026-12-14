@@ -6,10 +6,7 @@ from PIL import Image
 
 def load_image_file(file: str) -> torch.Tensor:
     if file.endswith(".pt"):
-        tensor = torch.load(file)
-        if isinstance(tensor, torch.Tensor) and tensor.is_floating_point():
-            torch.nan_to_num_(tensor, nan=0.0, posinf=0.0, neginf=0.0)
-        return tensor
+        return torch.load(file)
     elif file.endswith(".nii.gz") or file.endswith(".nii"):
         nii = nib.load(file)
         data = nii.get_fdata(dtype=np.float32)

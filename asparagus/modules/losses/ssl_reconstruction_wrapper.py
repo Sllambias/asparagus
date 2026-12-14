@@ -15,25 +15,18 @@ class ReconstructionLoss(nn.Module):
             assert mask.dtype == torch.bool, "Mask must be boolean"
             masked = ~mask
 
-            # Fast zero-sync path for standard elementwise losses (avoids aten::nonzero CUDA-CPU syncs)
-            reduction = getattr(self.loss_fn, "reduction", None)
-            if reduction in ("mean", "sum") and isinstance(self.loss_fn, (nn.MSELoss, nn.L1Loss, nn.SmoothL1Loss)):
-                if isinstance(self.loss_fn, nn.MSELoss):
-                    elem_loss = F.mse_loss(pred, target, reduction="none")
-                elif isinstance(self.loss_fn, nn.L1Loss):
-                    elem_loss = F.l1_loss(pred, target, reduction="none")
-                else:
-                    elem_loss = F.smooth_l1_loss(pred, target, reduction="none", beta=self.loss_fn.beta)
-
+            # Fast zero-sync path for MSE mean (avoids aten::nonzero CUDA-CPU syncs)
+            if isinstance(self.loss_fn, nn.MSELoss) and self.loss_fn.reduction == "mean":
                 mask_weight = masked
-                while mask_weight.ndim < elem_loss.ndim:
+                while mask_weight.ndim < pred.ndim:
                     mask_weight = mask_weight.unsqueeze(-1)
 
-                # Use torch.where + float32 accumulation so unmasked Inf/NaN never yields 0*Inf=NaN
-                # and bf16 summation over tens of millions of voxels never loses precision.
-                masked_sum = torch.where(mask_weight, elem_loss, 0.0).sum(dtype=torch.float32)
-                if reduction == "sum":
-                    return masked_sum.to(dtype=elem_loss.dtype)
+                # Mask inputs before MSE so unmasked Inf/NaN never poisons forward loss or backward gradients,
+                # and accumulate in float32 so bf16 summation over large 3D volumes never loses precision.
+                masked_pred = torch.where(mask_weight, pred, 0.0)
+                masked_target = torch.where(mask_weight, target, 0.0)
+                elem_loss = F.mse_loss(masked_pred, masked_target, reduction="none")
+                masked_sum = elem_loss.sum(dtype=torch.float32)
 
                 elems_per_mask = elem_loss.numel() // mask_weight.numel()
                 denom = (mask_weight.sum(dtype=torch.float32) * elems_per_mask).clamp_min(1.0)
