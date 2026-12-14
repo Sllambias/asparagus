@@ -85,7 +85,7 @@ class SegDataModule(TrainingDataModule):
         train_transforms: Optional[Compose] = None,
         test_transforms: Optional[Compose] = None,
         val_transforms: Optional[Compose] = None,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         super().__init__()
         self.batch_size = batch_size
@@ -161,7 +161,7 @@ class ClsRegDataModule(TrainingDataModule):
         test_samples: Optional[list] = [],
         predict_samples: Optional[list] = [],
         use_random_datasampler: Optional[bool] = True,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         super().__init__()
         self.batch_size = batch_size
@@ -254,7 +254,7 @@ class TableClsRegDataModule(ClsRegDataModule):
         test_samples: Optional[list] = [],
         predict_samples: Optional[list] = [],
         use_random_datasampler: Optional[bool] = True,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         """
         Args:

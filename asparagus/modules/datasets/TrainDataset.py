@@ -6,7 +6,7 @@ import polars
 import torch
 import torchvision
 from asparagus.functional.loading import load_image_file
-from asparagus.functional.nonfinite import has_nonfinite
+from asparagus.functional.nonfinite import handle_nonfinite
 from asparagus.paths import get_data_path, get_source_labels_path
 from gardening_tools.functional.nibabel_utils import reorient_nib_image
 from gardening_tools.functional.paths.read import load_pickle, read_file_to_nifti_or_np
@@ -22,12 +22,9 @@ class FileDataset(Dataset):
         self,
         files: list,
         transforms: Optional[torchvision.transforms.Compose] = None,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         super().__init__()
-        if nonfinite_action not in (None, "raise", "skip", "zero"):
-            raise ValueError(f"nonfinite_action must be None, 'raise', 'skip' or 'zero', got {nonfinite_action!r}")
-
         self.files = files
         self.transforms = transforms
         self.nonfinite_action = nonfinite_action
@@ -42,10 +39,7 @@ class FileDataset(Dataset):
             if not os.path.isfile(self.files[index]):
                 logging.debug(f"Skipping missing file: {self.files[index]}")
                 continue
-            data_dict = self.handle_nonfinite(self.load_sample(index))
-            if data_dict is None:
-                continue
-            data_dict = self.handle_nonfinite(self._transform(data_dict))
+            data_dict = handle_nonfinite(self._transform(self.load_sample(index)), self.nonfinite_action)
             if data_dict is not None:
                 return data_dict
         raise ValueError("Every file in the dataset is missing or has NaN or Inf in its image")
@@ -53,20 +47,6 @@ class FileDataset(Dataset):
     def load_sample(self, index: int) -> Dict[str, Any]:
         """The sample dict of the file at index, before the transforms."""
         raise NotImplementedError
-
-    def handle_nonfinite(self, data_dict: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-        """The sample, with NaN and Inf in its image set to 0 for "zero", or None for "skip" if it has any."""
-        if self.nonfinite_action is None or not has_nonfinite(data_dict["image"]):
-            return data_dict
-        file = data_dict["file_path"]
-        if self.nonfinite_action == "raise":
-            raise ValueError(f"{file} has NaN or Inf in its image. Set nonfinite_action to 'skip' or 'zero' to train anyway.")
-        if self.nonfinite_action == "skip":
-            logging.warning(f"Skipping {file}: its image has NaN or Inf")
-            return None
-        logging.warning(f"Setting NaN and Inf to 0 in {file}")
-        torch.nan_to_num_(data_dict["image"], nan=0.0, posinf=0.0, neginf=0.0)
-        return data_dict
 
     def _transform(self, data_dict):
         if self.transforms is not None:
@@ -114,7 +94,7 @@ class TableClsRegDataset(FileDataset):
         table: polars.DataFrame,
         label_cutoff: float,
         transforms: Optional[torchvision.transforms.Compose] = None,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         """
         Args:
@@ -122,7 +102,7 @@ class TableClsRegDataset(FileDataset):
             table: The columns file_path and label, with one row per file.
             label_cutoff: Labels below it become 1 and the rest 0.
             transforms: Transforms of the sample dict.
-            nonfinite_action: As in FileDataset.
+            nonfinite_action: What to do with NaN or Inf in the image, as in handle_nonfinite.
         """
         super().__init__(files, transforms=transforms, nonfinite_action=nonfinite_action)
         # The labels are looked up here, in the main process, because polars hangs when it is called in a forked

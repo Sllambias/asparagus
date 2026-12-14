@@ -88,8 +88,8 @@ transforms:
 data:
   train_split:
   test_split:
-  # Train and val images with NaN or Inf, checked before and after the CPU transforms.
-  # raise: stop with an error, skip: load the next file instead, zero: set those values to 0, null: not checked
+  # Train and val images with NaN or Inf, checked after the CPU transforms.
+  # raise: stop with an error, skip: load the next file instead, null: not checked
   nonfinite_action: raise
 
 checkpoint_run_id:

@@ -27,7 +27,7 @@ class PretrainDataModule(pl.LightningDataModule):
         num_samples: Optional[int] = None,
         collate_fn: Optional[Callable] = None,
         sample_with_replacement: bool = True,
-        nonfinite_action: Optional[str] = None,
+        nonfinite_action: Optional[str] = "raise",
     ):
         super().__init__()
         self.batch_size = batch_size

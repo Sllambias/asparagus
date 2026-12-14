@@ -1,4 +1,4 @@
-"""Tests of the NaN/Inf check that FileDataset runs on each sample before and after its transforms."""
+"""Tests of the NaN/Inf check that FileDataset runs on each sample after its transforms."""
 
 import lightning as L
 import logging
@@ -54,10 +54,15 @@ def test_has_nonfinite():
         broken[0, 1, 1, 1] = value
         assert has_nonfinite(broken)
     assert not has_nonfinite(torch.randint(0, 255, (1, 8, 8), dtype=torch.uint8))
+    # A float16 sum of this image would overflow
+    assert not has_nonfinite(torch.full((1, 64, 64, 64), 100.0, dtype=torch.float16))
+    # Values whose sum overflows also overflow the z-normalisation
+    image[0, :4] = -3.4e38
+    assert has_nonfinite(image)
 
 
 def test_no_check_keeps_nonfinite_images(pretrain_files):
-    dataset = PretrainDataset(pretrain_files, transforms=normalize())
+    dataset = PretrainDataset(pretrain_files, transforms=normalize(), nonfinite_action=None)
     assert not torch.isfinite(dataset[1]["image"]).all()
     assert not torch.isfinite(dataset[2]["image"]).all()
 
@@ -65,11 +70,12 @@ def test_no_check_keeps_nonfinite_images(pretrain_files):
 def test_skip_loads_the_next_file(pretrain_files, caplog):
     dataset = PretrainDataset(pretrain_files, transforms=normalize(), nonfinite_action="skip")
     with caplog.at_level(logging.WARNING):
-        # NaN in the file is caught before the transforms, the overflow after them, and both move on to normal.pt
+        # Both files are NaN after the z-normalisation, and index 1 passes over both on its way to normal.pt
         assert dataset[1]["file_path"] == pretrain_files[0]
         assert dataset[2]["file_path"] == pretrain_files[0]
     assert f"Skipping {pretrain_files[1]}" in caplog.text
-    assert f"Skipping {pretrain_files[2]}" in caplog.text
+    # The second skip of the overflowing file is not logged again
+    assert caplog.text.count(f"Skipping {pretrain_files[2]}") == 1
     assert torch.isfinite(dataset[0]["image"]).all()
 
 
@@ -80,16 +86,6 @@ def test_skip_takes_the_file_at_the_next_index(pretrain_files, tmp_path):
     assert dataset[0]["file_path"] == pretrain_files[0]
     # The overflowing file is the last, so the search wraps around to the start
     assert dataset[3]["file_path"] == pretrain_files[0]
-
-
-def test_zero_before_the_transforms_keeps_the_scan_usable(pretrain_files):
-    dataset = PretrainDataset(pretrain_files, transforms=normalize(), nonfinite_action="zero")
-    image = dataset[1]["image"]
-    assert torch.isfinite(image).all()
-    # The NaN voxels became 0 before the z-normalisation, so the scan keeps its contrast
-    assert image.std() > 0.5
-    # The overflow only shows after the z-normalisation, where it has made the whole volume NaN
-    assert torch.isfinite(dataset[2]["image"]).all()
 
 
 def test_raise_names_the_file(pretrain_files):
@@ -107,8 +103,9 @@ def test_skip_fails_when_every_file_is_broken(pretrain_files):
 
 
 def test_unknown_action_is_rejected(pretrain_files):
+    dataset = PretrainDataset(pretrain_files, nonfinite_action="zero")
     with pytest.raises(ValueError, match="nonfinite_action"):
-        PretrainDataset(pretrain_files, nonfinite_action="drop")
+        dataset[0]
 
 
 def test_seg_and_clsreg_datasets_skip(tmp_path):
@@ -170,14 +167,12 @@ def fit_pretraining(files, make_trainer, nonfinite_action, callbacks):
     return trainer
 
 
-@pytest.mark.parametrize("nonfinite_action", ["skip", "zero"])
-def test_pretraining_keeps_full_finite_batches(pretrain_files, make_trainer, nonfinite_action):
+def test_pretraining_skip_keeps_full_finite_batches(pretrain_files, make_trainer):
     record = RecordBatches()
-    trainer = fit_pretraining([pretrain_files[0], pretrain_files[2]], make_trainer, nonfinite_action, [record])
+    trainer = fit_pretraining([pretrain_files[0], pretrain_files[2]], make_trainer, "skip", [record])
 
     assert all(len(batch_files) == 2 and finite for batch_files, finite in record.batches)
-    used_overflowing_file = any(pretrain_files[2] in batch_files for batch_files, _ in record.batches)
-    assert used_overflowing_file == (nonfinite_action == "zero")
+    assert not any(pretrain_files[2] in batch_files for batch_files, _ in record.batches)
     assert torch.isfinite(trainer.callback_metrics["train/loss"])
 
 
