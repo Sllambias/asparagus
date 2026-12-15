@@ -32,7 +32,5 @@ data:
   train_split: split_manual
 
 training:
-  # 4 GPUs x 128 = 512 per step, so the learning rate scales to 0.004 * sqrt(512 / 1024) = 0.0028
-  batch_size: 128
-  # Dinus's epoch length: 100 epochs of 19531 steps of 512 images is 1B images
-  train_batches_per_epoch_per_device: 78124
+  batch_size: 64
+  train_batches_per_epoch_per_device: 156248
