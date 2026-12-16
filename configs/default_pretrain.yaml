@@ -18,6 +18,7 @@ data:
   data_path: ${oc.env:ASPARAGUS_DATA}/${task}
   train_split: split_99_01_00
   fold: 0
+  nonfinite_action: skip
 
 training:
   max_samples: 10000000
