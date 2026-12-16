@@ -84,6 +84,7 @@ def test_2d_dinov2_pretrain_vit_x(pretrain_pngs_2d, make_trainer):
         train_transforms=augmentation,
         val_transforms=None,
         collate_fn=DINOv2Collate(global_view_size=(32, 32), patch_size=(8, 8)),
+        nonfinite_action=None,
     )
 
     module = DINOv2Module(model=model, learning_rate=1e-3, teacher_temp_warmup_epochs=0, warmup_epochs=0)
@@ -111,6 +112,7 @@ def test_3d_dinov2_pretrain_vit_x(pretrain_uint8_volumes, make_trainer):
         train_transforms=augmentation,
         val_transforms=None,
         collate_fn=DINOv2Collate(global_view_size=(32, 32, 32), patch_size=(8, 8, 8)),
+        nonfinite_action=None,
     )
     module = DINOv2Module(model=model, learning_rate=1e-3, teacher_temp_warmup_epochs=0, warmup_epochs=0)
     make_trainer(limit_val_batches=0).fit(module, datamodule=data_module)
@@ -186,6 +188,7 @@ def test_2d_dinov2_pretrain_without_ibot(pretrain_pngs_2d, make_trainer):
         train_transforms=augmentation,
         val_transforms=None,
         collate_fn=DINOv2Collate(global_view_size=(32, 32), patch_size=(8, 8)),
+        nonfinite_action=None,
     )
     module = DINOv2Module(model=model, teacher_temp_warmup_epochs=0, warmup_epochs=0, ibot_loss_weight=0.0)
     assert module.criterion.ibot_loss_fn is None
@@ -203,6 +206,7 @@ def tiny_2d_setup(pretrain_pngs_2d, **module_kwargs):
         train_transforms=augmentation,
         val_transforms=None,
         collate_fn=DINOv2Collate(global_view_size=(32, 32), patch_size=(8, 8)),
+        nonfinite_action=None,
     )
     module = DINOv2Module(model=model, teacher_temp_warmup_epochs=0, warmup_epochs=0, **module_kwargs)
     return model, data_module, module
@@ -358,6 +362,7 @@ def test_layer_scale_is_decayed_per_block_without_weight_decay(pretrain_pngs_2d,
         train_transforms=augmentation,
         val_transforms=None,
         collate_fn=DINOv2Collate(global_view_size=(32, 32), patch_size=(8, 8)),
+        nonfinite_action=None,
         sample_with_replacement=False,
     )
     module = DINOv2Module(model=model, teacher_temp_warmup_epochs=0, warmup_epochs=0)

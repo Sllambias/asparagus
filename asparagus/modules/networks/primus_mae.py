@@ -178,25 +178,15 @@ class PrimusMAE(BaseNet):
         if keep_indices is None:
             assert not self.model_will_mask, "Model will mask, but keep_indices is None. This should not happen."
             return x, None
-        B, num_kept, C = x.shape
+        B, _, C = x.shape
         device = x.device
+        idx = keep_indices.long()
 
-        num_masked = num_patches - num_kept
-        mask_tokens = self.mask_token.to(device=device, dtype=x.dtype).repeat(B, num_masked, 1)
+        restored = self.mask_token.to(device=device, dtype=x.dtype).expand(B, num_patches, C).clone()
+        restored.scatter_(1, idx.unsqueeze(-1).expand(-1, -1, C), x)
 
-        restored = x.new_zeros(B, num_patches, C)
         restored_mask = torch.zeros(B, num_patches, dtype=torch.bool, device=device)
-
-        for i in range(B):
-            kept_pos = keep_indices[i]
-            all_indices = torch.arange(num_patches, device=device)
-            mask = torch.ones(num_patches, device=device, dtype=torch.bool)
-            mask[kept_pos] = False
-            masked_pos = all_indices[mask]
-
-            restored[i, kept_pos] = x[i]
-            restored[i, masked_pos] = mask_tokens[i, : len(masked_pos)]
-            restored_mask[i, kept_pos] = True
+        restored_mask.scatter_(1, idx, True)
 
         return (restored, restored_mask)
 

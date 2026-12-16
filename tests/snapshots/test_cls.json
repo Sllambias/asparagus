@@ -82,6 +82,7 @@
     "lightning._data_module": {
       "_target_": "asparagus.modules.data_modules.ClsRegDataModule",
       "batch_size": 2,
+      "nonfinite_action": "raise",
       "num_workers": 12
     },
     "lightning._lightning_module": {
