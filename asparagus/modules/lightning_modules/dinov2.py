@@ -38,7 +38,7 @@ class DINOv2Module(L.LightningModule):
         koleo_loss_weight: float = 0.1,
         freeze_last_layer_epochs: int = 1,
         warmup_epochs: int = 10,
-        compile_mode: bool = False,  # not currently used
+        compile_mode: Optional[str] = None,
         train_transforms: nn.Module = None,  # not currently used
         val_transforms: nn.Module = None,  # not currently used
         test_transforms: nn.Module = None,  # not currently used
@@ -69,6 +69,12 @@ class DINOv2Module(L.LightningModule):
         self.metrics = {"train": None, "val": None}
         self.warmup_epochs = warmup_epochs
         self.model = model
+
+        if compile_mode is not None:
+            # In place, so the checkpoint keys stay the same. Each view size gets its own graph with fixed shapes. The heads
+            # are not compiled, because the number of masked patches changes every step
+            self.model.student_backbone.compile(mode=compile_mode, dynamic=False)
+            self.model.teacher_backbone.compile(mode=compile_mode, dynamic=False)
 
         # Loss
         self.criterion = DINOv2Loss(

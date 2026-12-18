@@ -22,6 +22,7 @@ def ultradino(
     global_view_size: Union[Tuple[int, int], Tuple[int, int, int]],
     local_view_size: Union[Tuple[int, int], Tuple[int, int, int]],
     patch_size: Optional[List[int]] = None,  # unused, passed by the pretrain pipeline
+    normalize: bool = True,  # unused, normalize_mean and normalize_std always apply
     normalize_mean: Sequence[float] = (0.1842924807,),
     normalize_std: Sequence[float] = (0.2187705424,),
     **kwargs: Any,
@@ -75,6 +76,7 @@ def ultradino_clsreg_train(
 
 def ultradino_mae_train(
     patch_size: Sequence[int],
+    normalize: bool = True,  # unused, normalize_mean and normalize_std always apply
     normalize_mean: Sequence[float] = (0.1842924807,),
     normalize_std: Sequence[float] = (0.2187705424,),
 ) -> transforms.Compose:
@@ -84,6 +86,7 @@ def ultradino_mae_train(
 
 def ultradino_mae_val(
     patch_size: Sequence[int],
+    normalize: bool = True,  # unused, normalize_mean and normalize_std always apply
     normalize_mean: Sequence[float] = (0.1842924807,),
     normalize_std: Sequence[float] = (0.2187705424,),
 ) -> transforms.Compose:

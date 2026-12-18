@@ -12,6 +12,7 @@ import pytest
 import torch
 import torch.distributed as dist
 import torch.nn as nn
+from asparagus.functional.drop_path import add_residual_to_kept_samples
 from asparagus.modules.data_modules.pretraining import PretrainDataModule
 from asparagus.modules.data_modules.training import ClsRegDataModule
 from asparagus.modules.lightning_modules.dinov2 import DINOv2Module
@@ -19,6 +20,7 @@ from asparagus.modules.losses.ibot import IBOTPatchLoss3D
 from asparagus.modules.networks.dinov2 import vit_x
 from asparagus.modules.transforms.blockmask import DINOv2Collate
 from asparagus.modules.transforms.DinoV2 import DINOv2Augmentation
+from torch.nn.attention import SDPBackend, sdpa_kernel
 
 
 class DINOv2LinearHead(L.LightningModule):
@@ -333,7 +335,8 @@ def test_default_backbone_runs_monai_blocks(img_size):
         tokens = torch.cat((vit.cls_token.expand(2, -1, -1), tokens), dim=1)
         for blk in vit.blocks:
             tokens = blk(tokens)
-        assert torch.allclose(backbone(x), vit.norm(tokens), atol=1e-6)
+        # The fused attention rounds differently from MONAI's
+        assert torch.allclose(backbone(x), vit.norm(tokens), atol=1e-5)
 
 
 @pytest.mark.parametrize("img_size", [(32, 32), (16, 16, 16)])
@@ -400,3 +403,79 @@ def test_cls_position_embedding_is_added_to_the_cls_token(img_size, local_size):
             assert torch.allclose(backbone(x), without(x), atol=1e-6), size
         backbone.cls_pos_embed.zero_()
         assert not torch.allclose(backbone(x), without(x), atol=1e-6)
+
+
+def test_drop_path_runs_the_residual_branch_on_the_kept_samples_only():
+    x = torch.randn(20, 3, 8, requires_grad=True)
+    batch_sizes = []
+
+    def residual_branch(kept):
+        batch_sizes.append(kept.shape[0])
+        return 2 * kept
+
+    out = add_residual_to_kept_samples(x, residual_branch, drop_rate=0.3)
+    assert batch_sizes == [14]
+    dropped = (out == x).flatten(1).all(dim=1)
+    assert dropped.sum() == 6
+    # The kept residuals are scaled up by 20 / 14, so the expected output is that of x + 2 * x
+    assert torch.allclose(out[~dropped], x[~dropped] * (1 + 2 * 20 / 14))
+    out.sum().backward()
+    assert torch.allclose(x.grad[dropped], torch.ones(6, 3, 8))
+    assert torch.allclose(x.grad[~dropped], torch.full((14, 3, 8), 1 + 2 * 20 / 14))
+
+
+@pytest.mark.parametrize("img_size", [(32, 32), (16, 16, 16)])
+@pytest.mark.parametrize("batch_size, training, branch_batch_size", [(16, True, 11), (15, True, 15), (16, False, 16)])
+def test_only_large_training_batches_skip_the_dropped_samples(img_size, batch_size, training, branch_batch_size):
+    model = vit_x(img_size=img_size, patch_size=(8,) * len(img_size), hidden_size=96, projection_dim=256, **OFFICIAL_BACKBONE)
+    student = model.student_backbone.train(training)
+    batch_sizes = []
+    for blk in student.vit.blocks:
+        blk.attn.qkv.register_forward_hook(lambda module, args, output: batch_sizes.append(args[0].shape[0]))
+        blk.mlp.register_forward_hook(lambda module, args, output: batch_sizes.append(args[0].shape[0]))
+    student(torch.randn(batch_size, 1, *img_size))
+    assert batch_sizes == [branch_batch_size] * 6
+
+
+@pytest.mark.parametrize("img_size, local_size", [((32, 32), (16, 16)), ((32, 32, 32), (16, 16, 16))])
+def test_compiled_backbones_train_like_uncompiled_ones(img_size, local_size):
+    patch_size = (8,) * len(img_size)
+    # A LayerScale of 1e-5 would hide errors in the residual branches
+    options = dict(OFFICIAL_BACKBONE, layer_scale_init=0.5)
+    model = vit_x(img_size=img_size, patch_size=patch_size, hidden_size=96, projection_dim=256, **options)
+    compiled_model = vit_x(img_size=img_size, patch_size=patch_size, hidden_size=96, projection_dim=256, **options)
+    compiled_model = DINOv2Module(model=compiled_model, compile_mode="default").model
+    # The checkpoint keys do not depend on compile_mode
+    compiled_model.load_state_dict(model.state_dict(), strict=True)
+
+    global_views = [torch.randn(8, 1, *img_size) for _ in range(2)]
+    local_views = [torch.randn(8, 1, *local_size) for _ in range(2)]
+    masks = DINOv2Collate(global_view_size=img_size, patch_size=patch_size).random_block_mask(16).flatten(1)
+    outputs = []
+    for network in [model, compiled_model]:
+        # Both drop the same samples
+        torch.manual_seed(0)
+        output = network(global_views, local_views, masks)["pred"]
+        output["student_cls_token"].pow(2).sum().backward()
+        outputs.append(output)
+    for name in ["teacher_cls_token", "student_cls_token"]:
+        assert torch.allclose(outputs[0][name], outputs[1][name], atol=1e-5), name
+    compiled_params = dict(compiled_model.student_backbone.named_parameters())
+    for name, param in model.student_backbone.named_parameters():
+        if param.grad is not None:
+            assert (param.grad - compiled_params[name].grad).norm() <= 1e-4 * param.grad.norm(), name
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="Flash Attention needs a GPU")
+@pytest.mark.parametrize("compile_mode", [None, "default"])
+@pytest.mark.parametrize("img_size, local_size", [((224, 224), (96, 96)), ((96, 96, 96), (48, 48, 48))])
+def test_backbone_runs_flash_attention(img_size, local_size, compile_mode):
+    model = vit_x(
+        img_size=img_size, patch_size=(16,) * len(img_size), hidden_size=256, projection_dim=256, **OFFICIAL_BACKBONE
+    )
+    student = DINOv2Module(model=model, compile_mode=compile_mode).model.student_backbone.cuda()
+    # With every other kernel turned off, PyTorch raises an error if Flash Attention cannot run
+    with sdpa_kernel(SDPBackend.FLASH_ATTENTION), torch.autocast("cuda", dtype=torch.bfloat16):
+        loss = sum(student(torch.randn(16, 1, *size, device="cuda")).pow(2).mean() for size in [img_size, local_size])
+        loss.backward()
+    assert student.vit.blocks[0].attn.qkv.weight.grad.isfinite().all()
