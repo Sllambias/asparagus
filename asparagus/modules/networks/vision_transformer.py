@@ -6,9 +6,10 @@ Handles dynamic input sizes and patch masking for self-supervised learning.
 
 import torch
 import torch.nn.functional as F
+from asparagus.functional.drop_path import add_residual_to_kept_samples
 from torch import nn
 from torchvision.ops import StochasticDepth
-from typing import Optional, Sequence
+from typing import Callable, Optional, Sequence
 
 
 class LayerScale(nn.Module):
@@ -20,6 +21,15 @@ class LayerScale(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return x * self.gamma
+
+
+def fused_self_attention(attn: nn.Module, x: torch.Tensor) -> torch.Tensor:
+    """The forward pass of a MONAI SABlock with PyTorch's fused attention, which runs Flash Attention on GPUs that have it.
+    MONAI's ViT has no option for this and computes and stores the attention maps instead."""
+    query, key, value = attn.input_rearrange(attn.qkv(x))
+    dropout = attn.drop_weights.p if attn.training else 0.0
+    x = F.scaled_dot_product_attention(query, key, value, dropout_p=dropout)
+    return attn.drop_output(attn.out_proj(attn.out_rearrange(x)))
 
 
 class MaskedVisionTransformer(nn.Module):
@@ -87,6 +97,14 @@ class MaskedVisionTransformer(nn.Module):
         elif self.spatial_dims == 3:
             self.interpolation_mode = "trilinear"
 
+    def add_residual(self, x: torch.Tensor, residual_branch: Callable[[torch.Tensor], torch.Tensor]) -> torch.Tensor:
+        """x plus its residual branch, with drop path in training."""
+        # Official DINOv2 skips the dropped samples at rates above 0.1, where that saves more than it costs. It drops whole
+        # samples, which is far from the rate in small batches (half of 4 samples at 0.3), so those draw every sample alone
+        if self.training and self.drop_path.p > 0.1 and x.shape[0] >= 16:
+            return add_residual_to_kept_samples(x, residual_branch, self.drop_path.p)
+        return x + self.drop_path(residual_branch(x))
+
     def interpolate_pos_embed(self, grid_size: Sequence[int]) -> torch.Tensor:
         """Position embeddings for a patch grid, interpolated as in the official DINOv2 when the grid size differs."""
         pos_embed = self.vit.patch_embedding.position_embeddings
@@ -127,10 +145,10 @@ class MaskedVisionTransformer(nn.Module):
             tokens.insert(1, self.register_tokens.expand(x.shape[0], -1, -1))
         embeddings = torch.cat(tokens, dim=1)
 
-        # MONAI's TransformerBlock.forward with LayerScale and drop path added to both residual branches
+        # MONAI's TransformerBlock.forward with fused attention, and LayerScale and drop path on both residual branches
         for blk in self.vit.blocks:
-            embeddings = embeddings + self.drop_path(blk.ls1(blk.attn(blk.norm1(embeddings))))
-            embeddings = embeddings + self.drop_path(blk.ls2(blk.mlp(blk.norm2(embeddings))))
+            embeddings = self.add_residual(embeddings, lambda x: blk.ls1(fused_self_attention(blk.attn, blk.norm1(x))))
+            embeddings = self.add_residual(embeddings, lambda x: blk.ls2(blk.mlp(blk.norm2(x))))
 
         embeddings = self.vit.norm(embeddings)
         return torch.cat((embeddings[:, :1], embeddings[:, 1 + self.num_register_tokens :]), dim=1)
