@@ -100,6 +100,7 @@
             "data": {
               "data_path": "<tmp>/data/EntryPointTask",
               "fold": 0,
+              "nonfinite_action": "skip",
               "test_split": null,
               "train_split": "split_99_01_00"
             },
@@ -118,6 +119,7 @@
               "_data_module": {
                 "_target_": "asparagus.modules.data_modules.PretrainDataModule",
                 "batch_size": 16,
+                "nonfinite_action": "skip",
                 "num_workers": 12
               },
               "_lightning_module": {
@@ -326,6 +328,7 @@
     "lightning._data_module": {
       "_target_": "asparagus.modules.data_modules.PretrainDataModule",
       "batch_size": 16,
+      "nonfinite_action": "skip",
       "num_workers": 12
     },
     "lightning._lightning_module": {
